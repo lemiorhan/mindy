@@ -1,0 +1,130 @@
+# Mindy
+
+Mac'te çalışan, tek kişilik bir serbest mind mapping uygulaması. XMind
+haritalarını içe aktarır, ama kendi formatında saklar.
+
+## Harita ve yapısı
+
+**Harita**:
+Tek bir dosyada saklanan ve sınırsız tek bir yüzeye yayılan node ve link'lerin
+bütünü. Bir haritada birbirine bağlı olmayan birden çok node kümesi olabilir.
+_Kullanma_: doküman, sayfa, sheet
+
+**Tuval**:
+Bir haritanın sınırsız çizim yüzeyi. Her haritanın tek bir tuvali vardır.
+_Kullanma_: canvas, sayfa
+
+**Node**:
+Haritada metin taşıyan tek bir öğe. Bir node'un kaç link'e katılacağının
+sınırı yoktur.
+_Kullanma_: topic, konu, düğüm
+
+**Link**:
+Bir node'dan başka bir node'a giden yönlü çizgi. Haritada bundan başka çizgi
+türü yoktur. Her link ya yapı link'i ya ilişki link'idir, ama bu bir tür değil,
+link'in açılıp kapanabilen bir ayarıdır. Yön bir anlamdır, ok ucu gizli olsa da
+vardır. Bir node'a eklenen web adresi link değildir.
+_Kullanma_: bağlantı, ok, edge
+
+**Yapı link'i**:
+Yapıya katılan link. Renk akışı, seviye, yerleşim ve katlama sadece yapı
+link'lerini izler. Yapı link'leri hiçbir zaman döngü kurmaz.
+_Kullanma_: dal, branch, parent-child
+
+**İlişki link'i**:
+Yapıya katılmayan link. İki node'un ilişkili olduğunu gösterir ama renk
+akışını, seviyeyi, yerleşimi ve katlamayı etkilemez.
+_Kullanma_: relationship, serbest ok
+
+**Kontrol noktası**:
+İlişki link'inin eğrisinin, bir ucunun yakınında hangi yöne büküldüğünü
+belirleyen nokta. Her ucun en çok bir kontrol noktası vardır. Olmayan uçta
+eğri varsayılan bükümünü alır.
+_Kullanma_: tutamak, handle
+
+**Merkez node**:
+Elle merkez diye işaretlenmiş node. Bir haritada birden çok merkez node
+olabilir. Merkez node yapı link'i almaz: birine yapı link'i verilirse işareti
+kalkar.
+_Kullanma_: kök, root, central topic
+
+**Merkez başlığı**:
+Bir merkez node'un üstünde duran ve onunla birlikte taşınan kısa ad. XMind'dan
+gelen haritada sayfanın adıdır.
+_Kullanma_: sayfa adı, sheet title
+
+**Serbest node**:
+Hiç yapı link'i almayan ve merkez diye işaretlenmemiş node.
+_Kullanma_: floating topic, detached topic
+
+**Kardeş node**:
+Bir node'la tam olarak aynı node'lardan yapı link'i alan node.
+_Kullanma_: sibling
+
+**Seviye**:
+Bir node'un yapı link'leri boyunca merkez node'a olan uzaklığı. Merkez
+node'dan bir adım uzaktakiler ana node'dur. Daha uzaktakiler ve serbest
+node'ların altındakiler alt node'dur. Bir node'a iki farklı uzaklıktan
+ulaşılıyorsa yakın olan sayılır.
+_Kullanma_: derinlik, depth, level
+
+## Yerleşim
+
+**Yerleşim**:
+Bir node'un yapı link'i verdiği node'ların o node'un çevresine dizilme kuralı:
+map, logic sağ, logic sol ya da org-chart. Node'lar eklenip değiştikçe
+kendiliğinden uygulanır.
+_Kullanma_: layout, structure, düzen
+
+**Dengeli map**:
+Ana node'ların hangi tarafta duracağını yerleşimin seçtiği map. Ana node'lar
+sırayla, o an kısa kalan tarafa gider. Bir ana node'un altı büyüyünce
+öteki ana node'lar taraf değiştirebilir.
+_Kullanma_: balanced map, saat yönünde map, clockwise
+
+**Dengesiz map**:
+Sırayla ilk kaç ana node'un sağda duracağını haritanın sakladığı map. Ana
+node'lar sadece öteki tarafa sürüklenince taraf değiştirir.
+_Kullanma_: unbalanced map
+
+**Sabit node**:
+Yeri yerleşimle değil elle belirlenen node. Elle bir yere sürüklenen node ve
+birden çok yapı link'i alan node sabittir. Kardeşlerinin arasına sürüklenen
+node sabit olmaz, sabitse sabitliği kalkar. Sabitlik bir komutla da
+kaldırılabilir. Birden çok yapı link'i alan node her zaman sabit kalır. Sabit bir node'un altındakiler onunla birlikte
+taşınır ve yerleşime göre dizilmeye devam eder.
+_Kullanma_: pinned, kilitli node
+
+**Katlama**:
+Bir node'un yapı link'leriyle ulaşılan ve başka hiçbir açık yoldan
+ulaşılamayan node'ları gizlemek. Başka bir yoldan da ulaşılan node görünür
+kalır.
+_Kullanma_: collapse, daraltma
+
+## Renk ve stil
+
+**Renk akışı**:
+Kendi rengi olmayan bir node'un, yapı link'i aldığı node'un rengini alması.
+Birden çok yapı link'i alan node renk almaz, temanın rengini kullanır. Kendi
+rengi olmayan bir yapı link'i ucundaki node'un rengini alır, ilişki link'i ise
+temanın rengini.
+_Kullanma_: miras, inheritance
+
+**Tema**:
+Seviyeye göre varsayılan stillerin tamamı: renk, yazı tipi, şekil ve link
+stili. Bir palete bağlıdır. Node'a elle verilen stil temanınkinden üstündür.
+Haritanın bir varsayılan teması vardır. Her merkez node ve her serbest node
+kendi temasını seçebilir. Bir node, yapı link'leriyle ulaşıldığı ve temasını
+seçmiş node'un temasını kullanır. Böyle bir node yoksa, ya da birden çok varsa
+ve farklı temalar seçmişlerse, haritanın varsayılan temasını kullanır.
+_Kullanma_: skin, stil şablonu
+
+**Palet**:
+Adı olan bir renk listesi. Renk seçerken kısayol olarak önüne gelir. Temalar
+ana node renklerini bağlı oldukları paletten alır.
+_Kullanma_: renk teması, color theme
+
+**Kütüphane**:
+Uygulamada kayıtlı paletlerin ve temaların bütünü. Haritalardan ayrı durur.
+Bir harita, kullandığı tema ve paletlerin kopyasını kendi içinde taşır.
+_Kullanma_: library, şablon deposu

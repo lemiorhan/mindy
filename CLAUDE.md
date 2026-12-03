@@ -1,0 +1,198 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Proje
+
+Mindy, Mac'te çalışan ve tek bir kişinin kullandığı serbest bir mind mapping
+uygulaması. Native Swift ile yazılacak. XMind haritalarını içe aktarıyor, ama
+kendi formatında saklıyor.
+
+## Komutlar
+
+`Mindy.xcodeproj` repo'da yok, `project.yml`'dan üretiliyor. XcodeGen
+`brew install xcodegen` ile kurulur. Clone'dan sonra ve `project.yml` her
+değiştiğinde önce bunu çalıştır:
+
+```
+xcodegen generate
+```
+
+- Model testleri UI açmaz:
+  `swift test --package-path MindyCore`
+  Tek bir test için sona `--filter <TestAdı>` eklenir.
+- Arşivin tamamında koşan testler sadece `MINDY_XMIND_ARCHIVE` verilince
+  koşar, verilmezse atlanır:
+  - XMind okuyucusunun kontrat testi:
+    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter XMindArchiveContractTests`
+  - Yerleşimin 16 ms kabul testi. Süreyi `swift test`'in varsayılanı olan
+    debug build'de ölçer:
+    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter LayoutAcceptanceTests`
+    Kabul için tek başına koş. Arşivle bütün suite koşunca öteki arşiv
+    testleri de aynı anda koşuyor. 2026-12-03'te öyle koşulan 8 koşunun
+    birinde bu test 16 ms'yi geçti.
+  - Her haritanın .mindy olarak yazılıp aynen geri okunduğu test:
+    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter MindyArchiveRoundTripTests`
+  - Undo'nun maliyetini en büyük haritada ölçüp yazdıran test. Sonuçları
+    `docs/plan.md`, T8'de:
+    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter UndoCostTests`
+- `tools/` altındaki Python script'lerinin testleri:
+  `python3 -I -m unittest discover -s tools`
+- Bir fixture'ı yeniden üretmek iki adım. Önce orijinal anonimleştirilir:
+  `python3 -I tools/xmind_anonymize.py <orijinal.xmind> MindyCore/Tests/MindyCoreTests/Fixtures/fixture-NN.xmind`
+  Sonra sayılar yeniden yazılır:
+  `python3 -I tools/xmind_count.py MindyCore/Tests/MindyCoreTests/Fixtures > MindyCore/Tests/MindyCoreTests/Fixtures/counts.json`
+- Hangi orijinalden hangi fixture'ın üretildiği repo'da yazılmaz, çünkü dosya
+  adı da içerik. Fixture, orijinalinin `sheet.id`'lerini aynen taşır. Aynı
+  id'leri taşıyan birden çok kopya varsa node sayısı onları ayırır.
+- App'i build etmek:
+  `xcodebuild -project Mindy.xcodeproj -scheme Mindy -destination 'platform=macOS' -derivedDataPath .build/xcode build`
+- UI testleri: aynı komut, `build` yerine `test`. Tek bir test için
+  `-only-testing:MindyUITests/<Sınıf>/<test>` eklenir.
+- UI testlerini koşan runner sandbox'ta. Sadece kendi container'ına
+  yazabiliyor, o yüzden test dosyalarını
+  `FileManager.default.temporaryDirectory` altına kopyalar. App sandbox'ta
+  değil. Runner `/usr/bin/zip` ve `/usr/bin/unzip`'i çalıştırabiliyor.
+  `EditingTests` .mindy dosyasını bunlarla yazıp okuyor.
+- UI testlerinde yazı ve fare:
+  - Bu Mac'te `typeText` her `i` harfini düşürüyor. Klavye düzeni
+    Turkish-QWERTY-PC. Sebebin bu olduğu doğrulanmadı. Testte yazılan
+    metinlerde `i` yok.
+  - Fareyle sürüklemek için `click(forDuration:thenDragTo:)` kullan.
+    `press(forDuration:thenDragTo:)` app'e hiç mouseDown göndermedi
+    (2026-12-03).
+  - App'in `NSLog` çıktısı `log show`'da görünmedi (2026-12-03). Teşhis için
+    app'ten scratchpad'deki bir dosyaya yazmak işe yaradı.
+- UI testleri ekranı ele alıyor. Test düşünce de ekranı kaydediyor. Kayıt
+  `.build/xcode/Logs/Test/` altına düşüyor ve o anki ekranın tamamını
+  içeriyor.
+- UI testlerini Mac boştayken koş. 2026-11-29'da Mac kullanılırken koşulan
+  bir koşuda test app'in penceresini bulamadı ve düştü. Aynı kod Mac
+  boştayken iki kez geçti. Sebebin bu olduğu doğrulanmadı. App öne
+  getirilmeden açıldığında da (`open -g`) pencere açıyor. Yani sebep app'in
+  öne gelmemesi değil.
+
+## Kod nerede
+
+- `MindyCore/`: Model, kurallar, dosya formatı, XMind okuyucuları, yerleşim
+  ve tuvalin Core Animation katmanları. AppKit'e bağlı değil.
+- `Mindy/`: App. Doküman türleri `Mindy/Info.plist`'te elle yazılı.
+  XcodeGen bu dosyaya dokunmuyor.
+- `MindyUITests/`: XCUITest ile uçtan uca testler.
+
+İlk sürümün planı `docs/plan.md`'de.
+
+## Nerede ne var
+
+- `GLOSSARY.md`: Terimler. Her kavramın tek bir adı var, ve bu ad chat'te,
+  dökümanlarda ve prompt'larda aynen kullanılır. `_Kullanma_` satırlarındaki
+  kelimeler kullanılmaz. Örneğin "topic", "dal" ya da "relationship"
+  denmez; node, yapı link'i ve ilişki link'i denir.
+- `docs/kararlar.md`: Ürün kararları.
+- `docs/adr/`: Geri dönmesi pahalı ve ilk bakışta şaşırtıcı kararlar.
+- `docs/plan.md`: İlk sürümün planı.
+
+Bir plan, bir karar dosyasıyla ya da bir ADR'la çelişirse karar dosyası ya da
+ADR kazanır.
+
+## Kod isimleri
+
+Her terimin kodda tek bir İngilizce karşılığı var. Henüz yazılmamış olanlar,
+yazıldıkları task'ta bu adı alır.
+
+| Terim | Kodda |
+|---|---|
+| Harita | `MindMap` |
+| Tuval | `Canvas` |
+| Node | `Node` |
+| Link | `Link` (`source`, `target`) |
+| Yapı link'i / ilişki link'i | `Link.isStructural` true / false |
+| Kontrol noktası | `ControlPoint`, `Link.sourceControlPoint`, `Link.targetControlPoint` |
+| Bir node'un yapı link'i verdiği node'lar, sırasıyla | `structuralTargets(of:)` |
+| Bir node'un yapı link'i aldığı node'lar | `structuralSources(of:)` |
+| Merkez node | `Node.isCenter` |
+| Merkez başlığı | `Node.centerTitle` |
+| Serbest node | `isFree(_:)` |
+| Kardeş node'lar | `siblings(of:)` |
+| Seviye | `Level`, `levels()` |
+| Yerleşim | `Layout` |
+| Node'un yerleşimin vermediği yeri | `Node.position` |
+| Sabit node | `isPinned(_:)` |
+| Katlama | `Node.isFolded` |
+| Katlamanın gizlediği node'lar | `hiddenNodes()` |
+| Renk akışı | `ColorFlow`, `colorFlow()` |
+| Renk akışında bir node'un ya da link'in rengi | `FlowColor` |
+| Tema | `Theme` |
+| Bir node'un kullandığı tema | `resolvedThemes()` |
+| Bir node'un kendi seçtiği tema | `Node.ownTheme` (`ThemeID`) |
+| Bir node'un kendi seçtiği yerleşim | `Node.ownLayout` |
+| Bir node'un kullandığı yerleşim | `layout(of:places:)` |
+| Dengeli map / dengesiz map | `MapBalance.balanced` / `MapBalance.unbalanced(rightCount:)` |
+| Palet | `Palette` |
+| Kütüphane | `StyleLibrary` |
+| Reddedilen komutun nedeni | `EditRejection` |
+| Node'ların o anki yerleri: yerleşimin verdiği, komutlara verilen | `places`, `places(sizes:)` |
+
+- Bir node'un yapı link'i verdiği node'ların sırası ayrı tutulmuyor. Sıra,
+  yapı link'lerinin `MindMap.links` dizisindeki sırası.
+- `Node.position` ve `places`, node'un kutusunun ortasını gösterir. y aşağı
+  doğru büyür.
+- Sabitlik `Node.position`'dan türetilir. Yapı link'i alan bir node'da
+  `position` doluysa node sabit. Merkez node'un ve serbest node'un
+  `position`'ı dolu olsa da bu node'lar sabit sayılmaz.
+
+## Modelin büyük resmi
+
+- Harita bir ağaç değil, yönlü bir graph. Tek çizgi türü var, o da link. Her
+  link'in bir "yapıya katılır" ayarı var (ADR 0002).
+- Renk akışı, seviye, yerleşim, katlama ve tema sadece yapı link'lerini izler.
+  İlişki link'leri bunların hiçbirini etkilemez.
+- İki invariant var, ve türetilen bütün kurallar ancak bu ikisi tutunca
+  tanımlı oluyor:
+  - Yapı link'leri döngü kurmaz.
+  - Merkez node yapı link'i almaz.
+- Yapı link'i almayan her node'un, yani merkez node'un ve serbest node'un,
+  `position`'ı dolu. Yerleşim bu node'ları yerleştiremez. Yerlerini düzenleme
+  komutları ya da XMind okuyucusu yazar. Okuyucu sayfaları bir ızgaraya dizer.
+- Bir node silinince, node'un kendisiyle birlikte, sadece o node katlanınca
+  gizlenecek node'lar silinir. Bu eşitlik başka hiçbir node katlı değilken
+  geçerli. Başka bir katlı node varsa katlama daha çok node gizleyebilir.
+
+## XMind arşivi
+
+- Arşiv repo'nun dışında, Dropbox'ta duruyor:
+  `/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/`
+- Dosyalar online-only olabilir. Bu yüzden ilk okuma, her dosyayı indirdiği
+  için dakikalar sürebilir. Arşivi okuyan ilk tarama 10 dakikayı geçmişti.
+  Dosyalar indikten sonra bütün arşivi okuyan taramalar birkaç saniyede
+  bitti.
+- 2026-12-01'de arşivden doğrudan açılan bir haritadan sonra Mindy bir kez
+  kapanamadı (`docs/plan.md`, T6, 11. madde). Bir haritayı app'te elle
+  açacaksan önce scratchpad'e kopyala, oradan aç. Kopyadan açılan
+  haritalarda bu görülmedi.
+- Adında "conflicted copy" geçen dosyaları hariç tut. 2026-11-29'da 336
+  dosyanın 164'ü böyleydi, çoğu da yedek klasörlerinde duruyordu.
+- 2026-11-30'da conflicted copy olmayan 172 dosyanın hepsi zip olarak
+  açıldı. 104'ünde `content.json` var, 68'i sadece XMind 8 formatında.
+  Sayan komut Python'un `zipfile` modülüydü.
+- Haritalarda iş içeriği var. Gerçek bir harita repo'ya sadece içeriği
+  silinmiş olarak girer (`docs/plan.md`, "Doğrulama yaklaşımı"). Yeni bir
+  haritayı bu yolla bile olsa repo'ya almadan önce sor.
+- Format:
+  - Yeni format `content.json`, XMind 8 formatı ise `content.xml` kullanıyor.
+  - Yeni formatlı dosyaların çoğunda küçük bir `content.xml` daha var. İkisi
+    birden varsa `content.json` okunur.
+  - XMind node konumlarının çoğunu dosyaya yazmıyor, açarken kendisi
+    hesaplıyor.
+  - XMind zip'in içine kendi çizdiği küçük bir resim koyuyor: yeni formatta
+    `Thumbnails/thumbnail.png`, eski formatta `Thumbnails/thumbnail.jpg`.
+    Baktığım iki dosyada da bu resim ilk sayfanın tam çizimiydi. Yerleşimi
+    karşılaştırırken referans olarak kullanılıyor. Ama her dosyada değil:
+    2026-11-30'da bakılan bir dosyanın resmi, dosyanın içeriğiyle uyuşmayan
+    hazır bir resimdi.
+  - XMind'ın dosya türü kimliği `org.xmind.openformat.xmind`.
+
+## Dil
+
+Bu repo'nun dökümanları Türkçe yazılıyor, kod ise İngilizce. Uygulamanın
+arayüzü de İngilizce.

@@ -1,0 +1,41 @@
+name: Mindy
+options:
+  bundleIdPrefix: local.mindy
+  deploymentTarget:
+    macOS: "27.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+packages:
+  MindyCore:
+    path: MindyCore
+targets:
+  Mindy:
+    type: application
+    platform: macOS
+    sources:
+      - Mindy
+    dependencies:
+      - package: MindyCore
+        product: MindyCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.mindy.app
+        INFOPLIST_FILE: Mindy/Info.plist
+    scheme:
+      testTargets:
+        - MindyUITests
+  MindyUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - MindyUITests
+    dependencies:
+      - target: Mindy
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.mindy.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Mindy

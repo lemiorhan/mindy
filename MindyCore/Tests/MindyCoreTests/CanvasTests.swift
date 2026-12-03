@@ -1,0 +1,359 @@
+import CoreGraphics
+import CoreText
+import Foundation
+import Testing
+@testable import MindyCore
+
+private let nodeSize = CGSize(width: 100, height: 40)
+
+/// A center at the origin and a free node at `place`, with a relationship link from the
+/// center to the free node.
+private func relationship(to place: CGPoint, _ source: ControlPoint?, _ target: ControlPoint?) -> MindMap {
+    var map = MindMap()
+    let center = map.addFreeNode(at: .zero)
+    map.markCenter(center, places: [:])
+    let other = map.addFreeNode(at: place)
+    _ = try! map.drawLink(from: center, to: other)
+    map.links[0].sourceControlPoint = source
+    map.links[0].targetControlPoint = target
+    return map
+}
+
+/// Every node is 100 by 40.
+private func canvas(_ map: MindMap, centerTitleSizes: [NodeID: CGSize] = [:]) -> Canvas {
+    Canvas(map: map, levels: map.levels(), sizes: map.nodes.mapValues { _ in nodeSize }, centerTitleSizes: centerTitleSizes)
+}
+
+private func onlyRelationship(_ canvas: Canvas) throws -> (curve: Curve, arrowhead: Arrowhead) {
+    try #require(canvas.relationshipLinks.count == 1)
+    let (id, curve) = canvas.relationshipLinks.first!
+    return (curve, try #require(canvas.arrowheads[id]))
+}
+
+private func close(_ a: CGPoint, _ b: CGPoint) -> Bool {
+    abs(a.x - b.x) < 0.0001 && abs(a.y - b.y) < 0.0001
+}
+
+private func close(_ a: Curve, _ b: Curve) -> Bool {
+    close(a.start, b.start) && close(a.control1, b.control1) && close(a.control2, b.control2) && close(a.end, b.end)
+}
+
+private func close(_ a: Arrowhead, tip: CGPoint, corners: (CGPoint, CGPoint)) -> Bool {
+    close(a.tip, tip) && (
+        (close(a.corner1, corners.0) && close(a.corner2, corners.1)) || (close(a.corner1, corners.1) && close(a.corner2, corners.0))
+    )
+}
+
+@Suite("Canvas")
+struct CanvasTests {
+    @Test func eachVisibleNodeHasABoxAroundItsPlaceAndOnlyLinksBetweenTwoBoxesAreDrawn() throws {
+        var map = MindMap()
+        let center = map.addFreeNode(at: .zero)
+        map.markCenter(center, places: [:])
+        let right = map.tab(from: center)
+        map.pin(right, at: CGPoint(x: 300, y: 100))
+        let left = map.tab(from: center)
+        map.pin(left, at: CGPoint(x: -300, y: 100))
+        let hidden = map.tab(from: right)
+        _ = try map.drawLink(from: hidden, to: left)
+        map.setFolded(true, node: right)
+        let linkTo = { (node: NodeID) in try #require(map.links.first { $0.target == node && $0.isStructural }).id }
+
+        let canvas = canvas(map)
+
+        #expect(canvas.boxes == [
+            center: CGRect(x: -50, y: -20, width: 100, height: 40),
+            right: CGRect(x: 250, y: 80, width: 100, height: 40),
+            left: CGRect(x: -350, y: 80, width: 100, height: 40),
+        ])
+        #expect(canvas.structuralLinks == [
+            try linkTo(right): Curve(start: CGPoint(x: 50, y: 0), control1: CGPoint(x: 150, y: 0), control2: CGPoint(x: 150, y: 100), end: CGPoint(x: 250, y: 100)),
+            try linkTo(left): Curve(start: CGPoint(x: -50, y: 0), control1: CGPoint(x: -150, y: 0), control2: CGPoint(x: -150, y: 100), end: CGPoint(x: -250, y: 100)),
+        ])
+        #expect(canvas.relationshipLinks.isEmpty)
+        #expect(canvas.arrowheads.isEmpty)
+    }
+
+    /// The source's box ends at y 20, and the org-chart starts the row 32 lower. The
+    /// pinned target's box starts at y 180.
+    @Test func aLinkFromAnOrgChartLeavesTheBottomOfItsSourceForTheTopOfItsTarget() throws {
+        var map = MindMap()
+        let source = map.addFreeNode(at: .zero)
+        try map.setOwnLayout(.orgChart, of: source)
+        let below = map.tab(from: source)
+        let pinned = map.tab(from: source)
+        map.pin(pinned, at: CGPoint(x: 300, y: 200))
+        let linkTo = { (node: NodeID) in try #require(map.links.first { $0.target == node }).id }
+
+        let canvas = canvas(map)
+
+        #expect(canvas.boxes[below] == CGRect(x: -50, y: 52, width: 100, height: 40))
+        #expect(canvas.structuralLinks == [
+            try linkTo(below): Curve(start: CGPoint(x: 0, y: 20), control1: CGPoint(x: 0, y: 36), control2: CGPoint(x: 0, y: 36), end: CGPoint(x: 0, y: 52)),
+            try linkTo(pinned): Curve(start: CGPoint(x: 0, y: 20), control1: CGPoint(x: 0, y: 100), control2: CGPoint(x: 300, y: 100), end: CGPoint(x: 300, y: 180)),
+        ])
+    }
+
+    /// Expected values follow XMind's renderer: an offset is added to the middle of the
+    /// end's node, and the curve leaves the node toward it.
+    @Test func offsetControlPointsSitAtTheirOffsetFromTheMiddleOfTheirNode() throws {
+        let map = relationship(to: CGPoint(x: 300, y: 0), .offset(CGPoint(x: 0, y: -100)), .offset(CGPoint(x: 0, y: -100)))
+        let (curve, arrowhead) = try onlyRelationship(canvas(map))
+        #expect(curve == Curve(start: CGPoint(x: 0, y: -20), control1: CGPoint(x: 0, y: -100), control2: CGPoint(x: 300, y: -100), end: CGPoint(x: 300, y: -20)))
+        #expect(close(arrowhead, tip: CGPoint(x: 300, y: -20), corners: (CGPoint(x: 295, y: -30), CGPoint(x: 305, y: -30))))
+    }
+
+    /// A polar point scales the line between where the curve leaves both nodes and turns
+    /// it clockwise on screen. Without a control point XMind uses amount 0.33 and 30°.
+    @Test func polarControlPointsScaleAndTurnTheLineBetweenTheEnds() throws {
+        let map = relationship(to: CGPoint(x: 300, y: 0), .polar(amount: 0.5, angle: .pi / 2), nil)
+        let (curve, arrowhead) = try onlyRelationship(canvas(map))
+        let expected = Curve(
+            start: CGPoint(x: 50, y: 0),
+            control1: CGPoint(x: 50, y: 100),
+            control2: CGPoint(x: 250 - 66 * 0.8660254037844386, y: -33),
+            end: CGPoint(x: 250, y: 0)
+        )
+        #expect(close(curve, expected), "\(curve)")
+        let base = CGPoint(x: 250 - 8.660254037844386, y: -5)
+        #expect(close(arrowhead, tip: CGPoint(x: 250, y: 0), corners: (
+            CGPoint(x: base.x + 2.5, y: base.y - 4.330127018922193), CGPoint(x: base.x - 2.5, y: base.y + 4.330127018922193)
+        )), "\(arrowhead)")
+    }
+
+    @Test func eachEndOfARelationshipResolvesItsOwnFormAgainstWhereTheOtherEndLeaves() throws {
+        let map = relationship(to: CGPoint(x: 300, y: 0), .offset(CGPoint(x: 0, y: 100)), .polar(amount: 0.5, angle: 0))
+        let (curve, _) = try onlyRelationship(canvas(map))
+        #expect(close(curve, Curve(start: CGPoint(x: 0, y: 20), control1: CGPoint(x: 0, y: 100), control2: CGPoint(x: 125, y: 10), end: CGPoint(x: 250, y: 0))), "\(curve)")
+    }
+
+    @Test func aRelationshipBetweenTwoNodesAtTheSamePlaceLeavesStraightDownAndPointsDown() throws {
+        let map = relationship(to: .zero, nil, nil)
+        let (curve, arrowhead) = try onlyRelationship(canvas(map))
+        #expect(curve == Curve(start: CGPoint(x: 0, y: 20), control1: CGPoint(x: 0, y: 20), control2: CGPoint(x: 0, y: 20), end: CGPoint(x: 0, y: 20)))
+        #expect(close(arrowhead, tip: CGPoint(x: 0, y: 20), corners: (CGPoint(x: -5, y: 10), CGPoint(x: 5, y: 10))))
+    }
+
+    @Test func aCenterTitleSitsCenteredAboveItsCenter() {
+        var map = MindMap()
+        let center = map.addFreeNode(at: CGPoint(x: 10, y: 10))
+        map.markCenter(center, places: [:])
+        try! map.setCenterTitle("Plan", of: center)
+        let canvas = canvas(map, centerTitleSizes: [center: CGSize(width: 60, height: 18)])
+        #expect(canvas.centerTitles == [center: CGRect(x: -20, y: -10 - 6 - 18, width: 60, height: 18)])
+    }
+
+    @Test func theNodeAtAPointIsTheOneDrawnLast() {
+        var map = MindMap()
+        let first = map.addFreeNode(at: .zero)
+        let second = map.addFreeNode(at: CGPoint(x: 30, y: 0))
+        let canvas = canvas(map)
+        #expect(canvas.node(at: CGPoint(x: -40, y: 0)) == first)
+        #expect(canvas.node(at: CGPoint(x: 10, y: 0)) == second)
+        #expect(canvas.node(at: CGPoint(x: 10, y: 30)) == nil)
+    }
+
+    @Test func theBoundsHoldEveryBoxCenterTitleAndCurve() {
+        var map = relationship(to: CGPoint(x: 300, y: 0), .offset(CGPoint(x: 0, y: -100)), .offset(CGPoint(x: 400, y: 0)))
+        let center = map.nodes.values.first(where: \.isCenter)!.id
+        try! map.setCenterTitle("Plan", of: center)
+        let canvas = canvas(map, centerTitleSizes: [center: CGSize(width: 300, height: 18)])
+        #expect(canvas.bounds == CGRect(x: -150, y: -100, width: 850, height: 120))
+        #expect(Canvas(map: MindMap(), levels: [:], sizes: [:], centerTitleSizes: [:]).bounds.isNull)
+    }
+
+    @Test func everyFixtureShowsEveryNodeAndRelationshipItHas() throws {
+        let folder = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
+        let expected = try JSONDecoder().decode([String: Counts].self, from: Data(contentsOf: folder.appending(path: "counts.json")))
+        #expect(!expected.isEmpty)
+        for (name, counts) in expected {
+            var measurer = NodeMeasurer()
+            let canvas = Canvas(map: try MindMap(xmind: Data(contentsOf: folder.appending(path: name))), measurer: &measurer)
+            #expect(canvas.boxes.count == counts.nodes, "\(name)")
+            #expect(canvas.relationshipLinks.count == counts.relationships, "\(name)")
+        }
+    }
+}
+
+/// A titled center at the origin; a node it gives a structural link to, pinned to the
+/// right; and a free node below it, with a relationship link to the center.
+private func layered() -> (map: MindMap, center: NodeID, right: NodeID, free: NodeID) {
+    var map = MindMap()
+    let center = map.addFreeNode(at: .zero)
+    map.markCenter(center, places: [:])
+    try! map.setCenterTitle("Plan", of: center)
+    let right = map.tab(from: center)
+    map.pin(right, at: CGPoint(x: 300, y: 100))
+    let free = map.addFreeNode(at: CGPoint(x: 0, y: 200))
+    _ = try! map.drawLink(from: free, to: center)
+    map.setTitle("Center", of: center)
+    map.setTitle("Right", of: right)
+    map.setTitle("Free", of: free)
+    return (map, center, right, free)
+}
+
+@Suite("Canvas layers")
+struct CanvasLayerTests {
+    @Test func everyNodeAndCenterTitleIsALayerOnItsBoxWithItsText() {
+        let (map, center, right, free) = layered()
+        let layer = CanvasLayer(canvas: canvas(map, centerTitleSizes: [center: CGSize(width: 60, height: 18)]))
+        #expect(layer.nodeLayers.mapValues(\.frame) == [
+            center: CGRect(x: -50, y: -20, width: 100, height: 40),
+            right: CGRect(x: 250, y: 80, width: 100, height: 40),
+            free: CGRect(x: -50, y: 180, width: 100, height: 40),
+        ])
+        #expect(layer.nodeLayers.mapValues(\.text) == [center: "Center", right: "Right", free: "Free"])
+        #expect(layer.centerTitleLayers.mapValues(\.frame) == [center: CGRect(x: -30, y: -44, width: 60, height: 18)])
+        #expect(layer.centerTitleLayers.mapValues(\.text) == [center: "Plan"])
+        let sublayers = layer.sublayers ?? []
+        for text in Array(layer.nodeLayers.values) + Array(layer.centerTitleLayers.values) {
+            #expect(sublayers.contains(text))
+        }
+    }
+
+    @Test func aLaterNodeIsLayeredOverAnEarlierOneAsTheHitTestAssumes() throws {
+        var map = MindMap()
+        let first = map.addFreeNode(at: .zero)
+        let second = map.addFreeNode(at: CGPoint(x: 30, y: 0))
+        let canvas = canvas(map)
+        let layer = CanvasLayer(canvas: canvas)
+        let sublayers = layer.sublayers ?? []
+        let firstLayer = try #require(layer.nodeLayers[first])
+        let secondLayer = try #require(layer.nodeLayers[second])
+        let firstIndex = try #require(sublayers.firstIndex(of: firstLayer))
+        let secondIndex = try #require(sublayers.firstIndex(of: secondLayer))
+        #expect(secondIndex > firstIndex)
+        #expect(canvas.node(at: CGPoint(x: 10, y: 0)) == second)
+    }
+
+    /// The center title has no fill, so whatever is painted in its frame is its text.
+    @Test func aRenderedCanvasPaintsEachNodeAndTheCenterTitleTextWhereTheyAreAndNothingBetween() throws {
+        var map = MindMap()
+        let center = map.addFreeNode(at: CGPoint(x: 50, y: 50))
+        map.markCenter(center, places: [:])
+        try! map.setCenterTitle("Plan", of: center)
+        map.addFreeNode(at: CGPoint(x: 250, y: 50))
+        let context = try #require(CGContext(
+            data: nil, width: 300, height: 70, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.translateBy(x: 0, y: 70)
+        context.scaleBy(x: 1, y: -1)
+        CanvasLayer(canvas: canvas(map, centerTitleSizes: [center: CGSize(width: 60, height: 18)])).render(in: context)
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        let alpha = { (x: Int, y: Int) in pixels[y * context.bytesPerRow + x * 4 + 3] }
+        #expect(alpha(5, 35) == 255)
+        #expect(alpha(205, 35) == 255)
+        #expect(alpha(150, 35) == 0)
+        let inTitle = (6..<24).flatMap { y in (20..<80).map { x in alpha(x, y) } }
+        let besideTitle = (6..<24).flatMap { y in (100..<300).map { x in alpha(x, y) } }
+        #expect(inTitle.filter { $0 > 0 }.count > 20)
+        #expect(besideTitle.allSatisfy { $0 == 0 })
+    }
+
+    @Test func structuralLinksAreOneSolidStrokeUnderTheNodes() {
+        let (map, _, _, _) = layered()
+        let layer = CanvasLayer(canvas: canvas(map))
+        #expect(layer.structuralLinkLayer.path?.boundingBox == CGRect(x: 50, y: 0, width: 200, height: 100))
+        #expect(layer.structuralLinkLayer.lineDashPattern == nil)
+        #expect(layer.sublayers?.first == layer.structuralLinkLayer)
+    }
+
+    @Test func aRelationshipLinkIsADashedLineEndingInAnArrowheadOverTheNodes() throws {
+        let (map, _, _, _) = layered()
+        let canvas = canvas(map)
+        let (curve, arrowhead) = try onlyRelationship(canvas)
+        let layer = CanvasLayer(canvas: canvas)
+        try #require(layer.relationshipLayers.count == 1)
+        let (line, head) = layer.relationshipLayers.values.first!
+        #expect(line.path == curve.path)
+        #expect(line.lineDashPattern == [6, 4])
+        let triangle = CGMutablePath()
+        triangle.addLines(between: [arrowhead.tip, arrowhead.corner1, arrowhead.corner2])
+        #expect(head.path?.boundingBox == triangle.boundingBox)
+        #expect(head.fillColor != nil)
+        let sublayers = layer.sublayers ?? []
+        let topNode = try #require(layer.nodeLayers.values.compactMap { sublayers.firstIndex(of: $0) }.max())
+        let lineIndex = try #require(sublayers.firstIndex(of: line))
+        let headIndex = try #require(sublayers.firstIndex(of: head))
+        #expect(lineIndex > topNode)
+        #expect(headIndex > topNode)
+    }
+
+    @Test func selectionOutlinesEachSelectedNodeOnTopOfEverythingButTheGuide() {
+        let (map, center, right, _) = layered()
+        let layer = CanvasLayer(canvas: canvas(map))
+        layer.selection = [center]
+        #expect(layer.selectionLayer.path?.boundingBox == CGRect(x: -53, y: -23, width: 106, height: 46))
+        layer.selection = [center, right]
+        #expect(layer.selectionLayer.path?.boundingBox == CGRect(x: -53, y: -23, width: 406, height: 146))
+        layer.selection = []
+        #expect(layer.selectionLayer.path?.isEmpty == true)
+        #expect(layer.sublayers.map { Array($0.suffix(2)) } == [layer.selectionLayer, layer.guideLayer])
+    }
+
+    /// Text drawn at a scale finer than the screen costs memory with the square of the
+    /// scale, so only what is on screen keeps it.
+    @Test func zoomingRedrawsVisibleTextAtTheZoomedScaleAndBringsTheRestDownToTheScreens() throws {
+        let (map, center, _, free) = layered()
+        let layer = CanvasLayer(canvas: canvas(map, centerTitleSizes: [center: CGSize(width: 60, height: 18)]))
+        let centerText = try #require(layer.nodeLayers[center])
+        let title = try #require(layer.centerTitleLayers[center])
+        let freeText = try #require(layer.nodeLayers[free])
+        let texts = [centerText, title, freeText]
+        let drawn = {
+            texts.forEach { $0.displayIfNeeded() }
+            #expect(texts.allSatisfy { !$0.needsDisplay() })
+        }
+        let aroundCenter = CGRect(x: -60, y: -50, width: 120, height: 80)
+        let aroundFree = CGRect(x: -60, y: 170, width: 120, height: 60)
+
+        drawn()
+        layer.updateTextScale(visible: aroundCenter, magnification: 3, backingScale: 2)
+        #expect(texts.map(\.contentsScale) == [6, 6, 1])
+        #expect(texts.map { $0.needsDisplay() } == [true, true, false])
+
+        drawn()
+        layer.updateTextScale(visible: aroundFree, magnification: 3, backingScale: 2)
+        #expect(texts.map(\.contentsScale) == [2, 2, 6])
+        #expect(texts.map { $0.needsDisplay() } == [true, true, true])
+
+        drawn()
+        layer.updateTextScale(visible: aroundFree, magnification: 0.5, backingScale: 2)
+        #expect(texts.map(\.contentsScale) == [2, 2, 1])
+        #expect(texts.map { $0.needsDisplay() } == [false, false, true])
+    }
+}
+
+@Suite("Node text")
+struct NodeTextTests {
+    /// The oracle breaks the text at the widest width a node allows, without the
+    /// measured size: drawing must break it at the same places and show all of it.
+    @Test func drawnTextBreaksIntoTheLinesItWasMeasuredWith() {
+        var rng = SplitMix64(seed: 6)
+        var measurer = NodeMeasurer()
+        var wrapped = 0
+        var withNewlines = 0
+        let styles: [NodeMeasurer.TextStyle] = [.node(.center), .node(.main), .node(.sub), .node(.free), .centerTitle]
+        for _ in 0..<300 {
+            let words = (0..<rng.below(40)).map { _ in String(repeating: "mw", count: 1 + rng.below(6)) + (rng.below(12) == 0 ? "\n" : " ") }
+            let title = words.joined()
+            let style = rng.pick(styles)!
+            let drawn = NodeMeasurer.frame(title, style: style, color: nil, boxSize: measurer.size(of: title, style: style))
+            let oracle = CTFramesetterCreateFrame(
+                CTFramesetterCreateWithAttributedString(NSAttributedString(
+                    string: title.isEmpty ? " " : title,
+                    attributes: [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateUIFontForLanguage(.system, style.fontSize, nil)!]
+                )),
+                CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: NodeMeasurer.maxTextWidth, height: 100_000), transform: nil), nil
+            )
+            let lines = { (frame: CTFrame) in (CTFrameGetLines(frame) as! [CTLine]).map { CTLineGetStringRange($0).location } }
+            #expect(lines(drawn) == lines(oracle), "\(title.debugDescription) as \(style)")
+            #expect(CTFrameGetVisibleStringRange(drawn).length == max(1, title.utf16.count), "\(title.debugDescription) as \(style)")
+            if lines(oracle).count > 1 && !title.contains("\n") { wrapped += 1 }
+            if title.contains("\n") { withNewlines += 1 }
+        }
+        #expect(wrapped > 20)
+        #expect(withNewlines > 20)
+    }
+}

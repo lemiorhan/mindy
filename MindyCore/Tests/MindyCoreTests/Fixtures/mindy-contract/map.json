@@ -1,0 +1,144 @@
+{
+  "links" : [
+    {
+      "id" : 5,
+      "isStructural" : true,
+      "source" : 1,
+      "target" : 4
+    },
+    {
+      "id" : 3,
+      "isStructural" : true,
+      "source" : 1,
+      "target" : 2
+    },
+    {
+      "id" : 7,
+      "isStructural" : true,
+      "source" : 2,
+      "target" : 6
+    },
+    {
+      "id" : 10,
+      "isStructural" : true,
+      "source" : 4,
+      "style" : {
+        "color" : {
+          "alpha" : 1,
+          "blue" : 0.1,
+          "green" : 0.1,
+          "red" : 0.9
+        }
+      },
+      "target" : 9
+    },
+    {
+      "id" : 11,
+      "isStructural" : true,
+      "source" : 8,
+      "target" : 9
+    },
+    {
+      "id" : 12,
+      "isStructural" : false,
+      "source" : 6,
+      "sourceControlPoint" : {
+        "x" : 30,
+        "y" : -12.5
+      },
+      "style" : {
+        "color" : {
+          "alpha" : 0.5,
+          "blue" : 1,
+          "green" : 0.5,
+          "red" : 0
+        }
+      },
+      "target" : 8,
+      "targetControlPoint" : {
+        "amount" : 0.5,
+        "angle" : -0.25
+      }
+    },
+    {
+      "id" : 13,
+      "isStructural" : false,
+      "source" : 9,
+      "target" : 1
+    }
+  ],
+  "nodes" : [
+    {
+      "centerTitle" : "Plan",
+      "id" : 1,
+      "isCenter" : true,
+      "ownLayout" : "map",
+      "ownTheme" : "ocean",
+      "position" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "rightCount" : 1,
+      "style" : {
+        "fill" : {
+          "alpha" : 1,
+          "blue" : 0.4,
+          "green" : 0.3,
+          "red" : 0.2
+        },
+        "text" : {
+          "alpha" : 1,
+          "blue" : 1,
+          "green" : 1,
+          "red" : 1
+        }
+      },
+      "title" : "Mindy"
+    },
+    {
+      "id" : 2,
+      "isFolded" : true,
+      "ownLayout" : "logicRight",
+      "title" : "Çiçek ğüşı İÖ"
+    },
+    {
+      "id" : 4,
+      "ownLayout" : "logicLeft",
+      "style" : {
+        "border" : {
+          "alpha" : 0.75,
+          "blue" : 0.125,
+          "green" : 0.25,
+          "red" : 0.5
+        }
+      },
+      "title" : "two\nlines"
+    },
+    {
+      "id" : 6,
+      "ownLayout" : "orgChart",
+      "position" : {
+        "x" : 240.5,
+        "y" : -80.25
+      },
+      "title" : ""
+    },
+    {
+      "id" : 8,
+      "position" : {
+        "x" : -300,
+        "y" : 120
+      },
+      "title" : "Free / later"
+    },
+    {
+      "id" : 9,
+      "position" : {
+        "x" : 10,
+        "y" : 400
+      },
+      "title" : "Shared"
+    }
+  ],
+  "version" : 1
+}

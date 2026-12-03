@@ -1,0 +1,17 @@
+{
+  "fixture-01.xmind": {
+    "freeNodes": 1,
+    "nodes": 40,
+    "relationships": 1
+  },
+  "fixture-02.xmind": {
+    "freeNodes": 24,
+    "nodes": 769,
+    "relationships": 1
+  },
+  "fixture-03.xmind": {
+    "freeNodes": 34,
+    "nodes": 650,
+    "relationships": 29
+  }
+}

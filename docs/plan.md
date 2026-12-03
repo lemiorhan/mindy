@@ -1,0 +1,646 @@
+# Mindy ilk sürüm planı
+
+Bu plan `GLOSSARY.md`, `docs/kararlar.md` ve `docs/adr/` altındaki kararları
+uygular, onları değiştirmez. Plan bir karar dosyasıyla çelişirse karar dosyası
+kazanır ve plan düzeltilir. Terimler `GLOSSARY.md`'deki anlamlarıyla
+kullanılıyor.
+
+## Kapanan noktalar
+
+Planın açık noktaları 2026-11-29'da kapandı. Ürünle ilgili olanların
+cevapları `docs/kararlar.md`'de: kardeş sırası, kütüphane, merkez node'da
+Enter, arayüz dili, sürükleme, sabitliği kaldırma, sayfa adı ve sayfaların
+dizilişi. Geliştirmeyle ilgili olanlar:
+
+- XcodeGen kurulumu onaylandı. T1'de `brew install xcodegen` ile kurulur.
+- ZIPFoundation onaylandı, 0.9.20 sürümüne pin'lenir.
+- Fixture'lar gerçek haritalardan, içerikleri silinerek üretilir. Kuralları
+  "Doğrulama yaklaşımı" bölümünde.
+
+Bu kararlar varsayım denetiminden (assumption audit) sonra plana girdi. O
+yüzden denetim, bu kararlardan gelen satırları kapsamıyor.
+
+## Mimari
+
+- **İki parça.** `MindyCore` bir Swift package: model, kurallar, dosya formatı,
+  XMind okuyucuları ve yerleşim. AppKit'e bağımlı değil, metin ölçmek için
+  CoreText kullanır. `Mindy` ise app target'ı: AppKit ve Core Animation ile
+  tuval, SwiftUI ile paneller (`NSHostingView`), doküman yönetimi için
+  `NSDocument`. Neden: kuralların ve içe aktarmanın tamamı `swift test` ile, UI
+  açmadan test edilebilsin.
+- **App projesi XcodeGen ile üretilir.** `.xcodeproj` repo'ya girmez. Neden:
+  sadece SwiftPM ile kurulan bir app'te doküman türlerini tanımlayan
+  Info.plist ve UI test target'ı olamıyor. 2026-11-29'da denendi:
+  - SwiftPM Info.plist'i reddediyor:
+    `resource 'Info.plist' in target 'App' is forbidden`
+  - SwiftPM test bundle'ında `XCUIApplication` çalışmıyor:
+    `Device is not configured for UI testing`
+- **Info.plist elle yazılır.** XcodeGen'in `info:` alanı kullanılmaz, böylece
+  plist'in tek bir kaynağı var.
+- **Zip.** .xmind okumak ve .mindy yazmak için ZIPFoundation kullanılır,
+  0.9.20 sürümüne tam (`exact`) pin'li. Seçildiği gün son sürüm 0.9.21 sekiz
+  günlüktü. Neden dış bir paket: macOS SDK'sında zip okuyan bir API yok. Tek
+  yazma yolu, `NSFileCoordinator`'ın bir klasörü zip'leyen `.forUploading`
+  seçeneği. Bu, 2026-11-29'da SDK header'ları ve swiftinterface dosyaları
+  taranarak doğrulandı.
+- **Testler.** Birim ve kontrat testleri Swift Testing ile, uçtan uca testler
+  XCUITest (`XCUIApplication`) ile yazılır.
+- **Undo.** Harita bir değer tipidir. Her komut eski haritadan yeni bir harita
+  üretir, undo da önceki değere dönmektir. Neden: doğru çalışan en basit undo
+  bu. Kopyalamanın maliyeti T8'de en büyük arşiv haritasıyla ölçülür, yetmezse
+  bu karar değişir.
+- **Dosya uzantısı `.mindy`.** Uygulama .mindy'yi açıp kaydeder. .xmind'ı ise
+  sadece açar, açınca adsız yeni bir doküman olur.
+
+## Kod isimleri
+
+Kod İngilizce yazılır. Her terimin kodda tek bir karşılığı var. Tablo T2'de
+`CLAUDE.md`'ye, "Kod isimleri" bölümüne taşındı.
+
+## Doğrulama yaklaşımı
+
+- **Arşiv kontrat testi.** Her XMind dosyası için node, ilişki ve serbest node
+  sayıları, Python ile yazılmış bağımsız bir sayıcının sonucuyla
+  karşılaştırılır. Sayıcıyı T4 repo'ya `tools/xmind_count.py` olarak ekler.
+  Conflicted copy'ler hariç tutulur. Arşiv repo'nun dışında olduğu için
+  arşivin tamamı sadece `MINDY_XMIND_ARCHIVE` env var'ı verilince okunur.
+  Aynı karşılaştırma repo'daki fixture'larda her koşuda çalışır. Bunun için
+  sayıcının fixture'lar için ürettiği sayılar repo'da bir dosya olarak durur.
+  Arşiv testinin bir de taban (floor) assertion'ı var: sayıcının listelediği
+  her dosya okunmuş olmalı, ve liste boş olmamalı.
+- **Invariant'lar.** Seed'li, rastgele komut dizileriyle (property-based)
+  pinlenir. Bunun için dış bir paket kullanılmaz, üreteç elle yazılır.
+- **Beklenen değerler elle yazılır.** Bir encoder'ı kendi decoder'ıyla
+  doğrulayan test tek başına eval sayılmaz.
+- **Fixture'lar gerçek haritalardan, içerikleri silinerek üretilir.** Bunu
+  `tools/xmind_anonymize.py` yapar (T4). Kuralları:
+  - İzin listesiyle (allowlist) çalışır. Yapıyı ve stili taşıdığı bilinen
+    alanlar olduğu gibi kalır. Geri kalan her metin sahte bir metne çevrilir.
+    Böylece script'in tanımadığı bir alan da silinmiş olur.
+  - Sahte metin, orijinaliyle aynı uzunlukta. Boşluklar, satır kırılımları
+    ve harflerin büyük ya da küçük olması yerinde kalır. Deterministik ve her
+    node'da farklı, çünkü testler node'ları bu metinle buluyor.
+  - Zip'te tanımadığı dosyaları atar. Thumbnail'ı aynı boyutta, düz renkli bir
+    resimle değiştirir. Diğer resimler atılır. Fixture dosyalarının adı da
+    nötr (`fixture-01.xmind` gibi), çünkü orijinal dosya adı da içerik.
+  - Sızıntı kontrolü izin listesine güvenmez. Orijinaldeki metinleri toplar:
+    JSON'daki her string, XML'deki her metin ve attribute değeri, ve zip'teki
+    dosya adları. Sonra bunları çıktının çözülmüş (decode edilmiş)
+    metinlerinde arar. Ham byte'larda aramaz, çünkü Türkçe bir karakter
+    JSON'da `\u` kaçışıyla, XML'de entity olarak yazılabiliyor. Bir eşleşme
+    bulursa script hata verir. Çok kısa metinler aranmaz, sınırı
+    `MIN_LEAK_LENGTH` belirler. Kontrolün taban (floor) assertion'ı da var:
+    orijinalde aranacak en az bir metin bulunmuş olmalı.
+  - XMind'ın kendi sözlüğündeki değerler aranmaz, çünkü fixture'da kalmaları
+    gerekiyor. Bunlar renk kodları, `org.xmind.*` adları, sayılar, id'ler,
+    font adları ve XMind'ın stil kelimeleri (`bold`, `manual` gibi).
+    Listesi script'te `is_vocabulary`. İzin listesinde kalan bir değer bu
+    sözlükte değilse sızıntı sayılır. JSON'daki anahtarlar (key) ne
+    sahteleniyor ne aranıyor.
+  - Script'in kendi testleri elle yazılmış, sentetik bir orijinal dosyayla
+    koşar, çünkü gerçek orijinaller repo'ya girmiyor.
+  - Seçilen haritalar ve anonimleştirilmiş halleri, repo'ya ilk girmeden önce
+    sana gösterilir. İzin listesi genişlediğinde (T11) fixture'lar yeniden
+    üretilir ve yine gösterilir.
+- **Yerleşim için sayısal bir oracle yok.** XMind konumların çoğunu dosyaya
+  yazmıyor. Referans olarak, XMind'ın zip'e koyduğu ve kendisinin çizdiği
+  küçük resim (thumbnail) kullanılıyor: yeni formatta
+  `Thumbnails/thumbnail.png`, eski formatta `Thumbnails/thumbnail.jpg`.
+  Baktığım iki dosyada da resim ilk sayfanın tam çizimiydi. Karşılaştırma elle
+  yapılır.
+- **Review.** Plan bitince bir kez koşar (`review-gate`).
+
+## Doğrulanmamış ayrıntılar
+
+Aşağıdakiler ya sadece hatırlanıyor, ya da tarama sırasında sayılıp içleri
+okunmadı. Her birinin yanında onu doğrulayacak task yazılı. O task'ın ilk
+adımı bunu doğrulamak. XMind alanları için bu, birkaç gerçek dosyadan döküp
+formatı yazmak demek.
+
+- `position` hangi noktaya göre ölçülüyor: üst node'a mı, merkeze mi (T11).
+  T5, serbest node'ların `position`'ını merkez node'un ortasına göre ve
+  serbest node'un ortasını gösteren bir nokta olarak okuyor. y'nin aşağı doğru
+  büyüdüğünü varsayıyor. T6 bunu serbest node'lar için doğruladı. e'nin
+  thumbnail'ında kutuların kenarları piksellerden ölçüldü. Merkez node'un
+  ortasından serbest node'un ortasına olan fark, dosyadaki `position`'la iki
+  eksende de aynı ölçeği verdi (1.067). Sol üst köşeden sol üst köşeye okuma
+  iki eksende farklı ölçek veriyor (1.16 ve 0.84). d'de iki kutu neredeyse
+  aynı boyda, o yüzden d bu iki okumayı ayıramıyor. Ama ortadan ortaya
+  okumayla uyumlu (0.98). Ölçen script repo'da değil. Yapı link'i alan
+  node'ların `position`'ı hâlâ açık (T11).
+- `notes`, `image`, `markers`, `attributedTitle` alanlarının yapısı (T11)
+- XMind 8 dosyalarındaki `styles.xml`'in yapısı (T11)
+- Tema alanlarının (`theme`, `multi-line-colors`, `color-list`) renklere
+  nasıl çevrildiği (T10)
+- Thumbnail'ın her zaman ilk sayfayı mı, yoksa kaydedildiği anda açık olan
+  sayfayı mı gösterdiği (T6). 2026-11-30'da bir dosyanın thumbnail'ı,
+  dosyanın içeriğiyle uyuşmayan hazır bir resim çıktı. T6'da seçilen beş
+  haritanın thumbnail'ı içeriğiyle uyuştu. Çok sayfalı tek dosyanın
+  thumbnail'ı ilk sayfayı gösteriyordu. Ama dosya kaydedilirken açık olan
+  sayfa da ilk sayfa olabilir. Bu ayrım hâlâ doğrulanmadı.
+
+## Task'lar
+
+Sıra şöyle kuruldu: önce bir XMind dosyasını açıp tuvalde gösteren dar bir
+dikey dilim yapılıyor, ve hemen ardından XMind'la elle karşılaştırılıyor. Böylece
+kompozisyon hataları erken görünür. Genişletme ondan sonra geliyor.
+
+### T1. İskelet
+
+- **Amaç:** `MindyCore` package'ı, XcodeGen `project.yml`'ı (app target'ı ve UI
+  test target'ı), `git init` ve `.gitignore`. XcodeGen `brew install xcodegen`
+  ile kurulur, ZIPFoundation 0.9.20 `MindyCore`'a eklenir. Info.plist'te iki
+  doküman türü tanımlanır: `.mindy` (uygulamanın kendi türü, `UTType` olarak
+  dışa bildirilir) ve `.xmind` (sadece açılır). .xmind için yeni bir tür
+  tanımlanmaz, XMind'ın kendi türü olan `org.xmind.openformat.xmind`
+  kullanılır. Bu kimlik, kurulu XMind'ın Info.plist'indeki
+  `UTExportedTypeDeclarations` alanından okundu. App'in bundle ID'si
+  `local.mindy.app`, UI test bundle'ınınki `local.mindy.uitests`. .mindy'nin
+  tür kimliği `local.mindy.map`.
+- **Kabul:** `swift test` ve `xcodebuild test` yeşil, boş app açılıyor, ve
+  komutlar `CLAUDE.md`'ye yazılmış.
+- `EVAL none=iskelet; dışarıdan gözlenen bir davranış yok`
+
+### T2. Harita modeli ve komutlar
+
+- **Arayüz:** Harita, node, link, merkez işareti ve merkez başlığı, node
+  metni, renkler (node dolgusu, yazı, kenarlık ve link), kendi tema seçimi
+  (sadece bir referans; tema T10'da), sabit konum, ve her node'un yapı link'i
+  verdiği node'ların sırası. Diğer node içerikleri T11'de gelir. Komutlar:
+  Tab, Enter, serbest node aç, ilişki link'i çiz, yapı ayarını aç/kapat,
+  merkez işaretle/kaldır, katla/aç, sil, sürükle, sıra değiştir.
+- **Yer kontratı:** Model yerleşimi bilmiyor. Bazı komutlar, kimsenin
+  sürüklemediği bir node'u sabitlemek zorunda: bir node ikinci yapı link'ini
+  alınca, son yapı link'ini kaybedince, merkez diye işaretlenince, ve birden
+  çok yapı link'i alan bir node'da Enter'a basılınca. Bu komutlar node'ların
+  o anki yerini çağırandan alır. Enter'da ise yeni node'un yerini çağıran
+  seçer, çünkü node henüz ekranda yok. Yerleri T5'in yerleşim sonucu ve T8
+  sağlar.
+- **Kurallar:** `docs/kararlar.md`'de "Düzenleme" başlığının altındakilerin
+  hepsi. Reddedilen bir komut nedenini döndürür.
+- **Kabul:** "Düzenleme" başlığındaki her kural bir testle pinli.
+- `EVAL test=property-based invariant testi: rastgele komut dizilerinden sonra
+  yapı link'lerinde döngü yok, hiçbir merkez node yapı link'i almıyor, her
+  link'in iki ucu da haritada var`
+
+### T3. Türetilen kurallar
+
+- **Arayüz:** Seviye, katlamada gizlenen küme, renk akışı (node rengi ve link
+  rengi), tema çözümü, sabitlik ve kardeşler.
+- **Kabul:** ADR 0002'deki Ödeme, Risk ve Fraud senaryosu ve `GLOSSARY.md`'de
+  Seviye, Katlama, Renk akışı ve Tema tanımlarındaki her durum, elle
+  yazılmış beklenen değerlerle test ediliyor.
+- Katlama kümesi silme kümesinin kodunu kullanırsa, eşitlik testi tek başına
+  bir şey kanıtlamaz. Katlama kümesi ayrıca elle yazılmış beklenen kümelerle
+  test edilir.
+- `EVAL test=invariant: başka hiçbir node katlı değilken, her node için silme
+  kümesi, katlama kümesi ve node'un kendisinden oluşuyor; birden çok yapı
+  link'i alan node renk akışından renk almıyor`
+
+### T4. XMind okuyucusu, yeni format, temel kısım
+
+- **Arayüz:** `content.json`'dan sayfalar (`rootTopic`, `title`), node'lar
+  (`children.attached`, `children.detached`), oklar (`relationships`:
+  `end1Id`, `end2Id`) ve yerleşim türü (`structureClass`) okunur. Bir dosyada
+  hem `content.json` hem `content.xml` varsa `content.json` okunur.
+- **Karşılıklar:** `docs/kararlar.md`'de "XMind'dan içe aktarma" başlığındaki
+  gibi.
+- **Ayrıca:** `tools/xmind_count.py` ve `tools/xmind_anonymize.py` repo'ya
+  girer. İlk fixture'lar seçilip anonimleştirilir.
+- **Kabul:** Arşivdeki yeni formatlı dosyaların hepsi açılıyor. Açılamayan
+  dosya, nedenini söyleyen bir hata veriyor. Bir fixture'da alt node'ların
+  sırası, testte elle yazılmış sırayla aynı. Sızıntı kontrolü, içinde bilerek
+  bir orijinal metin bırakılmış bir çıktıda hata veriyor.
+- `EVAL test=kontrat testi: node, ilişki ve serbest node sayıları bağımsız
+  Python sayıcının sonucuna eşit. Repo'daki fixture'larda her koşuda,
+  arşivin tamamında MINDY_XMIND_ARCHIVE verilince çalışır`
+
+### T5. İlk iki yerleşim
+
+- **Arayüz:** Map (saat yönünde) ve logic sağ. Metin CoreText ile ölçülür.
+  Yerleşim canlıdır: her değişiklikten sonra baştan hesaplanır, ama sadece
+  başlığı ya da seviyesi değişen node'lar yeniden ölçülür. Neden: CoreText
+  1838 başlığı yaklaşık 30 ms'de ölçüyor (2026-11-30, scratchpad'de
+  `swiftc` ile yazılmış bir ölçüm). Ölçüm cache'lenince yerleşimin tamamı
+  debug build'de 12 ms sürüyor, cache'siz 76 ms (`LayoutAcceptanceTests`,
+  eşik sıfıra çekilerek okunan medyan). 16 ms'ye pay az: süre artarsa
+  sıradaki adım, sadece değişen ağacı yeniden hesaplamak. Sabit node'lar
+  yerinde kalır, altındakiler dizilmeye devam eder. Çok sayfalı bir dosyadan
+  gelen merkez node'lar, altlarındakilerle birlikte tuvale çakışmadan, kareye
+  yakın bir ızgara halinde dizilir. Izgarayı XMind okuyucusu bir kez kurar,
+  merkez node'lara ve serbest node'lara yer yazar.
+- **Kabul:** En büyük arşiv haritasında, tek bir node eklemenin yol açtığı
+  yeniden yerleşim bir frame'den (16 ms) kısa sürüyor.
+- `EVAL test=invariant: rastgele haritalarda node kutuları çakışmıyor, farklı
+  merkez node'ların altındakiler dahil; logic sağda her node, yapı link'i
+  aldığı node'un sağında`
+
+### T6. Tuval, sadece gösterim
+
+- **Arayüz:** Node şekilleri, yazı, yapı link'i eğrileri, ilişki link'leri
+  (kesik çizgi, ok ucu, `controlPoints`) ve merkez başlığı. Trackpad ile zoom
+  ve kaydırma, seçim. Dosya > Aç ile bir .xmind açılıp gösterilir, henüz
+  kaydedilmez. Tuvaldeki her node bir erişilebilirlik öğesi olarak açılır.
+  Core Animation ile çizilen bir tuval bunu kendiliğinden yapmıyor. E2e
+  testleri node'ları erişilebilirlik üzerinden buluyor.
+- **Elle kontrol noktası:** Beş arşiv haritası XMind'ın thumbnail'ıyla yan yana
+  karşılaştırılır. Seçilen beş harita şunları kapsar: map, logic sağ, çok
+  sayfalı dosya, ilişki link'i ve serbest node. Bulunan farklar sonraki
+  task'lardan önce bir listeye yazılır.
+- `EVAL test=e2e smoke: app bir fixture .xmind'ı açıyor ve tuvalde beklenen
+  sayıda node görünüyor (XCUITest, erişilebilirlik ağacından sayar)`
+
+#### Tuvalin çizimi (2026-12-01)
+
+- Her node ayrı bir Core Animation katmanı (`CanvasLayer`). Zoom sırasında
+  yazılar yeniden çizilmiyor, var olan çizim ölçekleniyor. Zoom bitince sadece
+  görünen yazılar yeni ölçekte yeniden çiziliyor.
+- En büyük arşiv haritasında (1838 node) debug build'de ölçüldü. Zoom kodla,
+  41 adımda 0.05'ten 1'e büyütüldü. İki koşuda bir adımın main thread'de en
+  uzun sürdüğü süre 0.82 ve 1.01 ms oldu. Hiçbir yazı yeniden çizilmedi. Önceki `draw(_:)` tuvali aynı haritanın
+  tamamını ekran dışı bir resme 105 ms'de çiziyordu. Harita açıkken bellek
+  (`footprint`): önceki tuvalle 46 MB, katmanlarla 60 ve 62 MB. Ölçen kod
+  repo'da değil.
+- a–e katmanlı tuvalle yeniden çekildi. Önceki çekimlerden farkı sadece
+  yazıların kenar yumuşatması, çünkü önceki çekimler 1× ekranda alınmıştı.
+- Yazılar yeniden çizilirken animasyon yok, çünkü `updateTextScale`
+  animasyonları kapatıyor. Kapatmayınca app'te katmanlara `contentsScale` ve
+  `contents` animasyonu eklendi. Pencereye bağlı olmayan bir katman bu
+  animasyonu almıyor. O yüzden unit testi bunu göremiyor, sadece app'te
+  ölçüldü.
+- Zoom'un başını ve sonunu `NSScrollView`'un live magnify bildirimleri
+  söylüyor. Bu bildirimler kodla post edilince zoom sırasında hiçbir yazı
+  çizilmedi, zoom bitince görünen yazılar çizildi. Bir node'a kaydırınca da
+  yazıları çizildi.
+- Trackpad'le zoom (pinch) elle denenmedi. AppKit'in bu bildirimleri pinch'te
+  post ettiği doğrulanmadı. Denemesi: en büyük haritada pinch'le yaklaş,
+  parmaklar kalkınca yazılar netleşmeli.
+
+#### Karşılaştırmanın sonucu (2026-12-01)
+
+Beş haritanın beşinde de thumbnail gerçek bir çizimdi. Haritalar burada a–e
+diye geçiyor:
+
+- a: saat yönünde map, 2 ana node, katlı node'ları var.
+- b: logic sağ, 5 ana node.
+- c: üç sayfalı dosya. İlk sayfası saat yönünde bir map, 8 ana node'lu.
+- d: `org.xmind.ui.map`, 5 ana node, bir ilişki link'i ve bir serbest node.
+- e: saat yönünde map, 17 ana node, bir serbest node.
+
+Farklar, ve her birine bakacak task:
+
+1. **Map'te sağ/sol bölünmesi (T9).** T5 ana node'ların yarısını sağa
+   koyuyor, tek sayıdaysa fazlası sağa gidiyor. XMind a'da iki ana node'u da
+   sağa koydu, d'de beşin ikisini. c'de (4 sağ) ve e'de (9 sağ) sayı tuttu.
+   Kural bulunmadı. İki tarafı, ana node'ların altında görünen en alt
+   node'ların sayısına göre dengeleyen bir kural a, c ve d'yi açıklıyor, ama
+   e'de sağa bir eksik veriyor. a'daki sonuç katlamaya da bağlı olabilir,
+   çünkü XMind katlı node'ların altını çizmiyor. `right-number` d'de `-1`,
+   b'de `3`.
+   XMind'ın kodunda `right-number`'ı yazan fonksiyon, sağa büyüyen node'ları
+   `primaryGrowthDirection` alanından sayıyor. Kod, XMind.app'in
+   `app.asar` dosyasında, `/renderer/1857.js` içinde. Bölme kuralı büyük
+   ihtimalle bu alanı dolduran kodda. Bu doğrulanmadı.
+2. **`org.xmind.ui.map`'te sol tarafın sırası (T9).** d'de XMind sol
+   taraftakileri dosyadaki sırayla yukarıdan aşağı diziyor. T5 her map'te
+   soldakileri saat yönünde, yani aşağıdan yukarı diziyor. Saat yönünde
+   map'lerde (c ve e) sıra XMind'la aynı.
+3. **Serbest node'un altındakiler merkezin altındakilerle çakışıyor (T9).**
+   d'de merkezin sağ tarafı XMind'dakinden uzun çıkıyor ve serbest node'un
+   altındakilerle üst üste biniyor. Sebep büyük ihtimalle bölünmenin farklı
+   olması (1. madde). Mindy XMind'ın bölünmesiyle denenmedi. Yerleşimin çakışma testi tek bir ağacın içine bakıyor
+   (`overlapsInsideATree`). Sayfaları okuyucunun ızgara testi ayırıyor.
+   Serbest node'un ağacıyla başka bir ağaç arasında kontrol yok.
+4. **Katlama okunmuyor (T11).** a'da XMind katlı node'ların altını
+   göstermiyor, Mindy hepsini gösteriyor. XMind ayrıca katlı node'un yanına, gizlediği node
+   sayısını yazıyor.
+5. **Link'lerin şekli (T10).** XMind b'de merkezden ana node'lara, a, c ve
+   e'de ana node'lardan alt node'lara dirsekli çizgi çiziyor. Mindy her
+   yerde eğri çiziyor. XMind'da merkezden çıkan eğriler kutunun üst ve alt
+   kenarından da çıkıyor. Mindy'de hep yan kenarın ortasından çıkıyor.
+6. **Yazının hizası (T10).** XMind birden çok satırlı yazıyı sola
+   hizalıyor. Merkez node'da ortalıyor. Mindy her yazıyı ortalıyor.
+7. **İlişki link'inin stili (T10).** d'deki ilişki link'inin stili dosyada
+   yazılı: `arrow-begin-class`, `arrow-end-class`, `line-color`,
+   `line-pattern`, `line-width`. XMind onu mor ve iki ucunda nokta olan bir
+   çizgi olarak çiziyor. Mindy stili okumuyor. Turuncu kesik çizgi ve
+   hedefte bir ok ucu çiziyor. Eğrinin yeri XMind'dakine yakın. Mindy,
+   XMind'ın iki ayrıntısını almadı. Biri, kontrol noktası olmayan link için
+   XMind'ın önce denediği kendi eğrisi. Öbürü, çok kısa bir offset'i
+   uzatması.
+8. **Tema (T10).** Arka plan, dolgular, her ana node'un ve altındakilerin
+   kendi rengi, alt
+   node'ların kutulu ya da altı çizili olması. XMind d'deki serbest node'u
+   merkez node gibi büyük çiziyor.
+9. **Aralık ve satır genişliği (T10).** XMind ana node'ların altındakiler
+   arasında daha çok boşluk bırakıyor. Alt node'larda satırı biraz daha erken kırıyor. İkisi
+   de temanın font ve padding'ine bağlı.
+10. **Merkez başlığı (bilerek).** Mindy sayfa adını merkez node'un üstüne
+    yazıyor, XMind yazmıyor. Bunu `docs/kararlar.md`, "XMind'dan içe
+    aktarma" istiyor.
+11. **Arşivden doğrudan açılan bir haritadan sonra app bir kez kapanamadı
+    (T7).** 2026-12-01'de bir oturumda görüldü. Kapanırken macOS dosyayı son
+    açılan dosyalar listesine ekliyor. Bu adım Dropbox'ın File Provider'ından
+    cevap bekleyip kaldı. `sample` çıktısı:
+    `_notePendingRecentDocumentURLsIfNecessary` → `LSSharedFileListInsertItemURL`
+    → `fp_trashURLForItemAtURL`
+    Aynı gün ikinci denemede, yine arşivden açılan bir haritayla, app hemen
+    kapandı. Repo'daki bir fixture'la da hemen kapanıyor. Ne zaman olduğu ve
+    başka bir app'te de olup olmadığı doğrulanmadı.
+
+### T7. Mindy dosya formatı
+
+- **T6'dan gelen:** T6'nın "Karşılaştırmanın sonucu" listesinde 11. madde.
+- **Arayüz:** İçinde JSON ve resimlerin durduğu bir zip. JSON'da şema sürümü
+  alanı var. Kaydet ve Aç.
+- **Kabul:** Bir .xmind açılıp kaydedilince yeni bir .mindy dosyası oluşuyor,
+  orijinal dosyanın içeriği değişmiyor (hash'i aynı).
+- `EVAL test=kontrat: elle yazılmış bir .mindy fixture'ı okunuyor ve elle
+  yazılmış beklenen değerlere eşit; yazılan JSON elle yazılmış beklenen JSON'a
+  eşit. Round-trip testi bunlara ek olarak var, tek başına yetmiyor`
+
+#### Dosya formatı (2026-12-01)
+
+- .mindy bir zip. İçinde tek bir `map.json` var. Resim henüz modelde yok, o
+  yüzden zip'te resim de yok.
+- `map.json`'da `version: 1` var. Okuyucu önce sadece sürümü okuyor. Daha
+  yeni bir sürümle yazılmış dosyayı açmıyor ve Mindy'yi güncellemeyi
+  söylüyor.
+- Node'lar id sırasıyla yazılıyor. Link'ler `MindMap.links` sırasıyla
+  yazılıyor, çünkü yapı link'lerinin sırası bu dizide duruyor.
+- Varsayılan değerler yazılmıyor: `false`, `null` ve boş stil yok.
+  Anahtarlar alfabetik, JSON girintili. Aynı harita her seferinde aynı
+  `map.json`'ı yazıyor.
+- Okuyucu, modelin kurallarını bozan bir dosyayı açmıyor. Hangi kuralı
+  bozduğunu mesajda söylüyor. Neden: türetilen kurallar sadece bu kurallar
+  tutunca tanımlı. Kuralların listesi `MindyFormatRejectionTests`'te.
+- Okunan bir haritada yeni id'ler dosyadaki en büyük id'den sonra geliyor.
+- Kodda: `MindMap(mindy:)`, `mindyData()`, `MindyReadError`.
+- Testler:
+  - Kontrat: `MindyFormatContractTests`. Elle yazılmış `map.json`
+    (`Fixtures/mindy-contract/`) macOS'un `zip`'iyle paketlenip okunuyor.
+    Yazılan dosya da macOS'un `unzip`'iyle açılıp aynı JSON'la
+    karşılaştırılıyor.
+  - Round trip: `MindyFormatRoundTripTests` ve arşivde
+    `MindyArchiveRoundTripTests`.
+  - Kabul: `SaveTests` (XCUITest).
+
+#### XMind dosyasını açmak ve kaydetmek (2026-12-01)
+
+- Açılan bir XMind dosyası adsız bir Mindy haritasına dönüşüyor
+  (`DocumentController`). Pencere başlığı XMind dosyasının adı, uzantısız.
+- İlk Save, panel'i XMind dosyasının klasöründe açıyor. Kullanıcı bunu
+  2026-12-01'de, Dropbox'a kaydetme yan etkisini bilerek onayladı. UI
+  testinin dosyayı bilinen bir klasöre kaydedebilmesi de buna bağlı.
+- 11. madde yarısı kadar çözüldü:
+  - XMind dosyası artık son açılan dosyalar listesine girmiyor. Bunu bir
+    deneme app'i gösterdi. Bunu pinleyen bir test yok.
+  - Dropbox'a kaydedilen bir .mindy dosyası ise bu listeye yine giriyor.
+    Takılan çağrı da aynı çağrı. Yani kapanamama .mindy ile de
+    olabilir. Doğrulanmadı.
+  - Save panel'i XMind dosyasının klasöründe açıldığı için, arşivden açılan
+    bir harita varsayılan olarak Dropbox'a kaydediliyor.
+
+### T8. Düzenleme
+
+- **T6'dan gelen:** Tuval her node'u ayrı bir Core Animation katmanı olarak
+  çiziyor. Katmanlar harita açılırken bir kez kuruluyor (`CanvasLayer`). Bir
+  düzenleme, değişen node'ların ve link'lerin katmanlarını da güncellemeli.
+- **T7'den gelen:** Save panel'inin klasörü testten seçilemedi.
+  2026-12-01'de Cmd-Shift-G alanına `typeText` ile yazılan path'te bütün `i`
+  harfleri düştü. `-NSNavLastRootDirectory` launch argümanı da panel'in
+  klasörünü değiştirmedi. Path'i pano üzerinden yapıştırmak (Cmd-V)
+  denenmedi.
+  - EVAL'deki test bu yüzden panel'e hiç girmiyor. Runner'ın geçici
+    klasörüne boş bir .mindy yazıyor, onu açıyor ve Cmd-S ile yerinde
+    kaydediyor (`EditingTests`). Yani New ile açılan yeni bir haritanın
+    kaydı için uçtan uca test yok.
+  - `typeText` `i`'yi node metninde de düşürüyor. 2026-12-03'te EVAL'in
+    ilk koşusunda kaydedilen başlıklarda hiç `i` yoktu. Testlerde yazılan
+    metinlerde artık `i` yok.
+- **Arayüz:** Tab, Enter, Delete, satır içi metin düzenleme (`NSTextView`),
+  sürükleyip sabitleme, sürükleyerek sıra değiştirme (kuralı `docs/kararlar.md`,
+  "Düzenleme"), sabitliği kaldıran menü komutu, ilişki link'i çizme, yapı
+  ayarı (reddedilince mesaj gösterilir), merkez işaretleme, katlama, undo ve
+  redo. Boş bir yere çift tıklamak serbest node açar.
+- **Kabul:** Undo'nun maliyeti en büyük arşiv haritasında ölçülmüş ve not
+  edilmiş.
+- `EVAL test=e2e (XCUITest): boş bir yere çift tıkla, yaz, Tab, yaz, Enter,
+  yaz, kaydet; yeniden açılan dosyada yazılan üç metin üç ayrı node'da duruyor,
+  ve son ikisi ilkinden yapı link'i alıyor`
+
+#### Düzenleme (2026-12-03)
+
+- Komutlar:
+  - Edit menüsünde Undo, Redo ve Delete var.
+  - Yeni "Map" menüsünde Central Node, Fold, Unpin, Draw Link ve Structural
+    Link var. Bunların kısayolu yok.
+- Kodda:
+  - Sürüklerken çıkan çizgi ve bırakınca girilen sıra:
+    `Canvas.reorderSlot(for:at:)`. Yerleşimin bir kaynak node'un iki yanına
+    dizdiği node'lardan bulunuyor. Sabit node'lar bu diziye girmiyor.
+  - Tıklanan link: `Canvas.link(at:tolerance:)`. İlişki link'i yapı
+    link'inin, sonraki link de öncekinin üstünde sayılıyor, çünkü öyle
+    çiziliyor.
+  - Her düzenlemeden sonra tuval baştan kuruluyor, katmanlar da
+    `CanvasLayer.update(to:)` ile ona geliyor. Metni ve stili değişmeyen
+    node'un katmanı yeniden çizilmiyor, sadece yeri değişiyor.
+  - Bir editördeki ilk tuş kendi undo adımını açıyor, sonraki tuşlar o
+    adımı değiştiriyor (`MindMapDocument.amend`). Kayıttan sonraki ilk tuş
+    yeni bir adım açıyor. Böylece hepsi geri alınınca doküman kaydedilmiş
+    hâline dönüyor.
+- Testler: `CanvasEditingTests`, `CanvasLayerUpdateTests`, `UndoCostTests`
+  ve uçtan uca `EditingTests`.
+- Bu task'ta seçilen klavye ve fare varsayılanları 2026-12-03'te onaylandı.
+  `docs/kararlar.md`'ye, "Düzenleme" altına taşındı.
+
+#### Undo'nun maliyeti (2026-12-03)
+
+- Ölçen test `UndoCostTests`. Arşivde `content.json`'lu, yani yeni formatlı
+  haritaların en büyüğünde koşuyor: 1838 node, 1820 link. Sadece XMind 8
+  formatında olan dosyalar bu seçime girmiyor. Komut `CLAUDE.md`'de, öteki
+  arşiv testlerinin yanında.
+  Release ölçümü için aynı komuta `-c release -Xswiftc -enable-testing`
+  eklendi.
+- Kopyalama ucuz. Tab hem node'ları hem link'leri kopyalıyor. 50 Tab'ın
+  medyanı debug build'de 0,13–0,22 ms, release'te 0,15 ms.
+- Bellek pahalı. Saklanan her adım belleği yaklaşık 1 MB büyütüyor. Yedi
+  koşuda 888–1020 KiB çıktı. Bu, 50 adımdan önceki ve sonraki
+  `phys_footprint` farkının 50'ye bölümü. Aynı anda koşan öteki testlerin
+  bu farkı etkileyip etkilemediği doğrulanmadı.
+- `UndoCostTests` ile yerleşimin kabul testi aynı anda koşunca kabul testi
+  16 ms'yi geçti. İkisi artık sırayla koşuyor (`LargestArchiveMapCosts`).
+  Arşivle bütün suite koşunca kabul testi yine de 8 koşunun birinde düştü.
+  Tek başına koşulan 3 koşuda da geçti.
+- Bir karenin süresini (16 ms) geçen şey, değişiklikten sonra ekranın
+  güncellenmesi. Bir başlık değişince tuvalin baştan kurulup katmanların
+  güncellenmesi, 11 turun medyanında:
+  - debug build'de 19 ms. Bunun 16 ms'si `Canvas`'ın kurulması, onun da
+    9 ms'si yerleşim.
+  - release'te 5,4 ms.
+  - Parçaları ayrı ölçen kod bir kez koşuldu, testte bırakılmadı.
+- Undo da aynı yolu izliyor: önceki haritaya dönüp ekranı güncelliyor.
+- `UndoManager` adım sayısına sınır koymuyor. `levelsOfUndo` varsayılanı 0,
+  ve 500 adımın 500'ü de geri alındı. Bunu scratchpad'de bir deneme
+  script'i gösterdi.
+- 50 adımın ölçümünden tahmin: en büyük haritada 500 adım yaklaşık 500 MB
+  tutar. 500 adım ölçülmedi.
+- 2026-12-03'te karar verildi: undo en fazla 100 adım geri gider
+  (`docs/kararlar.md`, "Düzenleme"). Sınırı `MindMapDocument` koyuyor.
+  Uçtan uca testi `EditingTests`'te.
+- Aynı tahminle en büyük haritada 100 adım yaklaşık 100 MB tutar. Sınırın
+  dışında kalan adımların belleğinin gerçekten boşaldığı ölçülmedi.
+
+### T9. Kalan yerleşimler
+
+- **T6'dan gelen:** T6'nın "Karşılaştırmanın sonucu" listesinde 1., 2. ve
+  3. madde. Bunlar T5'in kurduğu saat yönünde map'i ve `org.xmind.ui.map`'i
+  düzeltiyor. Düzelene kadar d gibi haritalarda node'lar üst üste binebilir.
+- **Arayüz:** Dengeli ve dengesiz map, logic sol ve org-chart. Dengesiz map'te
+  sırayla ilk kaç ana node'un sağda durduğu, `org.xmind.ui.map.unbalanced`
+  eklentisindeki `right-number` değerinden okunur. Tree sağ ve tablo
+  yerleşimleri logic sağ olarak gelir.
+- **Açık soru, kapandı:** Serbest node yapıya bağlanınca kendi yerleşimi
+  silinir (`docs/kararlar.md`, "Düzenleme", 2026-12-03).
+- `EVAL test=invariant: LayoutTests'te randomMapsAreLaidOutWithoutOverlapsAndEachBranchKeepsItsSideAndOrder.
+  Her node'un yerleşimi, dengeli map'in bölmesi ve org-chart'ın sırası testte
+  elle yazılı kurallardan çıkıyor. Bölme kuralı XMind'ın kodundan aynen
+  kuruldu. Aynı kontrol XMindArchiveContractTests'te arşivin her haritasında
+  koşuyor.`
+- `EVAL test=invariant: MapInvariantTests'te randomEditsKeepEveryMainNodeOfAnUnbalancedMapOnItsSide.
+  Dengesiz map'te sürüklenmeyen hiçbir ana node taraf değiştirmiyor. Taraf,
+  yerleşimin verdiği yerden okunuyor.`
+- `EVAL test=e2e: EditingTests'te testDraggingAcrossAMapMakesItUnbalancedAndBalancedMapUndoesThat`
+
+#### XMind'ın kodu (2026-12-03)
+
+- Kod Xmind.app'in `app.asar` dosyasında, `/renderer/1857.js` içinde. Bütün
+  map sınıfları aynı yoldan geçiyor. Sağ taraf yukarıdan aşağı, sol taraf
+  aşağıdan yukarı diziliyor. Bu yüzden T6'nın 2. maddesi kapandı. d'nin
+  resmi büyük ihtimalle XMind'ın eski bir sürümünden. Bu doğrulanmadı.
+- Dengeli map'in kuralı: ana node'lar sırayla dağıtılıyor. İlki sağa gidiyor,
+  sonrakiler o an kısa kalan tarafa. Eşitlikte sağ kazanıyor. Sol taraf
+  sıranın sonundan alıyor. İlk iki ana node'un ikisi de
+  180 · (ln n + 1)'den kısaysa ikisi de sağa gidiyor. n ana node sayısı,
+  180 XMind'da `pC`.
+- Dengesiz map'te sırayla ilk `right-number` kadar ana node sağda duruyor.
+  Değeri `countOfFirstHalfChildrenTopicsForUnbalancedMap` alanına `RC`
+  fonksiyonu okuyor.
+- Map sadece merkez node'da ve serbest node'da çalışıyor. XMind'da da öyle:
+  `allowsRadialStructures` sadece bu iki node türünde true. Arşivde yapı
+  link'i alan 274 node dengesiz, 86 node saat yönünde map seçmiş. Bu
+  seçimlerin hepsi yok sayılıyor. Sayan script scratchpad'deydi.
+- `right-number`'ın dosyadaki biçimi arşivden okundu:
+  `[{"provider": "org.xmind.ui.map.unbalanced", "content": [{"name": "right-number", "content": "3"}]}]`.
+  Değer metin olarak yazılıyor. XMind map'i yeniden dengeli yapınca bu değer
+  dosyada kalıyor. Okuyucu onu sadece dengesiz map'te okuyor. Başka
+  sağlayıcıların `content`'i nesne ya da liste olabiliyor. Okuyucu
+  tanımadığı eklentiyi hata vermeden atlıyor. Sayan script scratchpad'deydi,
+  repo'da değil.
+
+#### T6'nın 1–3. maddeleri (2026-12-03)
+
+a–e Mindy'nin yeni bölmesiyle yeniden sayıldı:
+
+- c 4, d 2, e 9 ana node'u sağa koyuyor. Üçü de XMind'la aynı.
+- a'da sonuç katlamaya bağlı. Mindy katlamayı henüz okumuyor (T11), o yüzden
+  şimdilik 1 sağa koyuyor. Dosyadaki katlama uygulanınca 2 koyuyor, XMind'la
+  aynı.
+- d'de serbest node'un ağacındaki hiçbir kutu merkezin ağacına binmiyor. 3.
+  madde kapandı.
+- Sayan kod scratchpad'deki bir testti, repo'da değil.
+
+#### Bu task'ta seçilen varsayılanlar
+
+- 2026-12-03'te onaylandı. `docs/kararlar.md`'ye, "Düzenleme", "Yerleşim"
+  ve "XMind'dan içe aktarma" altına taşındı.
+- Negatif `right-number`'ın dengeli okunmasının kanıtı:
+  - XMind'ın dengesiz bölme fonksiyonu negatif değerde, en az iki ana node
+    varsa ilkini sağa koyuyor. Tek ana node varsa onu sola koyuyor.
+    Fonksiyonun iki komşu ana node'u ayırmayan bir koşulu daha var, o
+    okunmadı.
+  - Arşivde 10 negatif `right-number` var, hepsi dengeli map'lerin merkez
+    node'unda: 9'u `org.xmind.ui.map`'te, 1'i saat yönünde map'te. Dengesiz
+    map'te negatif değer yok. Sayan script scratchpad'deydi.
+- Org-chart'ta node ile altındaki sıra arası `MindMap.horizontalGap`,
+  kardeşler arası `MindMap.verticalGap`.
+
+#### Bilinen farklar
+
+- XMind elle yerleştirilmiş ana node'ları da bölmeye katıyor. Mindy sabit
+  node'ları ne yığına ne bölmeye katıyor.
+- XMind bölmede alt ağacın `branch.bounds.height`'ini kullanıyor. Mindy alt
+  ağaçtaki kutuların kapladığı yüksekliği kullanıyor. Kutuların ölçüsü
+  XMind'dakinden farklı, o yüzden bazı haritalarda sayı farklı çıkabilir.
+
+#### Hız (2026-12-03)
+
+- Yerleşimin 16 ms kabul testi ilk halinde düştü. Üç koşuda medyan
+  17,6–18,9 ms çıktı. Aynı makinede T9'dan önceki kod 12,1–12,7 ms.
+- Sebebi `sample` ile alınan profilden bulundu:
+  - Dengeli map'in bölmesi ana node'ların ölçüsünü sağa büyüyorlarmış gibi
+    hesaplıyordu. Sola gidenlerin ölçüsü baştan hesaplanıyordu.
+  - `hiddenNodes()` yapı link'lerinin komşuluğunu ikinci kez kuruyordu.
+- Bir alt ağacın genişliği ve yüksekliği hangi tarafa büyüdüğünden
+  bağımsız. Sol taraf artık sağdakinin aynadaki görüntüsünü alıyor.
+  Testi `aBranchOnTheLeftOfAMapIsTheMirrorOfOneOnTheRight`.
+- Düzeltmeden sonra medyan 13,1–13,3 ms. Üç koşu, eşik sıfıra çekilmiş bir
+  scratchpad kopyasında okundu. Repo'da test tek başına koşulan üç koşuda da
+  geçti.
+
+#### Bulunup düzeltilen
+
+- Map'in solunda tek ana node varken, bir node'u onun üstüne bırakmak node'u
+  altına koyuyordu. T8'den beri vardı. Sıranın yönü yığındaki elemanlardan
+  çıkarılıyordu, tek elemanda yön belirsiz kalıyordu. Artık kuraldan geliyor:
+  map'in solu yukarı, geri kalan her yığın aşağı ya da sağa akıyor. Testi
+  `aNodeDroppedAboveTheOnlyNodeOnAMapsLeftEndsUpAboveIt`.
+
+### T10. Stil, tema ve palet
+
+- **T6'dan gelen:** T6'nın "Karşılaştırmanın sonucu" listesinde 5'ten 9'a
+  kadar olan maddeler.
+- **Arayüz:** Node başına stil (`style.properties`: `svg:fill`, `fo:color`,
+  `border-line-color`, `line-color`, `shape-class`, `line-class` ve font
+  alanları). XMind teması Tema ve Palet'e çevrilir (`multi-line-colors`,
+  `color-list`), sayfa teması merkez node'a ve serbest node'lara verilir.
+  Renk akışı çizimde kullanılır. Özellik panelinde her öğe için renk tekeri
+  (`NSColorPanel`) ve hex girişi var. Palet ve tema kütüphanesi, ve tema
+  seçimi (harita, merkez node, serbest node) de bu task'ta. Harita, kullandığı
+  tema ve paletlerin kopyasını .mindy dosyasında taşır. Kütüphanede değişen
+  bir tema ya da palet, onu kullanan harita açılınca güncelleme sorusu
+  çıkarır.
+- **Kabul:** Kütüphaneden silinen bir temayı kullanan harita, açılınca yine
+  aynı renklerle görünüyor.
+- `EVAL test=kontrat: bir fixture'ın temasından hesaplanan renkler, testte elle
+  yazılmış değerlere eşit`
+
+### T11. İçe aktarmanın geri kalanı
+
+- **T6'dan gelen:** T6'nın "Karşılaştırmanın sonucu" listesinde 4. madde.
+- **Model:** Resim, web adresi, not, marker ve kısmi biçim modele bu task'ta
+  eklenir. XMind'daki halleri görüldükten sonra tasarlanırlar. .mindy formatına
+  da bu alanlar eklenir.
+- **Arayüz:** Yapı link'i alan node'ların konumları (`position`, sabit node
+  olarak gelir). Serbest node'ların konumları T5'te geldi. Resimler (`image`
+  ve zip'teki `resources/`), katlanmış dallar (`branch: folded`), kısmi biçim
+  (`attributedTitle`), web adresi (`href`), not (`notes`), marker (`markers`).
+  XMind 8 okuyucusu (`content.xml`, `styles.xml`), ve anonimleştirme
+  script'inin XMind 8 desteği. Anonimleştirmenin izin listesi resim, marker
+  ve buradaki diğer alanlar için genişler. Fixture'lar yeniden üretilip sana
+  yeniden gösterilir. Atlananların raporu. Bu özelliklerin düzenleme
+  arayüzleri de bu task'ta: resim ekleme, web adresi, not paneli, marker
+  seçici ve metin içi biçim.
+- `EVAL test=arşiv kontrat testi artık eski formatı da kapsıyor; ayrıca atlanan
+  bir özellik taşıyan fixture rapora düşüyor`
+
+### T12. Gezinme
+
+- **Arayüz:** Kenar çubuğunda merkez listesi, mini harita ve arama.
+- `EVAL test=e2e: aramayla bulunan node seçiliyor ve görünen alana geliyor`
+
+### T13. Dışa verme
+
+- **Arayüz:** PNG ve PDF, haritanın tamamı ya da seçili bir kısmı.
+- `EVAL test=e2e: dışa verilen PDF'ten çıkarılan metin, dışa verilen node'ların
+  metinlerini içeriyor`

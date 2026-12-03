@@ -1,0 +1,420 @@
+import XCTest
+
+final class EditingTests: XCTestCase {
+    private struct SavedLink: Equatable {
+        let source: Int
+        let target: Int
+        let isStructural: Bool
+    }
+
+    private func run(_ tool: String, _ arguments: [String], in folder: URL) throws -> Data {
+        let process = Process()
+        process.executableURL = URL(filePath: tool)
+        process.arguments = arguments
+        process.currentDirectoryURL = folder
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0, "\(tool) \(arguments)")
+        return data
+    }
+
+    /// The runner is sandboxed and may write only inside its own container, so the map
+    /// is made in the runner's temporary folder.
+    private func emptyMap() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "edit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try Data(#"{"links":[],"nodes":[],"version":1}"#.utf8).write(to: folder.appending(path: "map.json"))
+        _ = try run("/usr/bin/zip", ["-q", "-X", "empty.mindy", "map.json"], in: folder)
+        return folder.appending(path: "empty.mindy")
+    }
+
+    @MainActor
+    private func launch(_ app: XCUIApplication, opening file: URL) -> XCUIElement {
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", file.path]
+        app.launch()
+        let canvas = app.descendants(matching: .any).matching(identifier: "canvas").firstMatch
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10))
+        return canvas
+    }
+
+    /// The saved file is read with macOS's own unzip, not with Mindy's reader, and its
+    /// expected nodes and links are written here by hand. The typed text has no "i",
+    /// since `typeText` drops every "i" on the Mac these tests run on (CLAUDE.md).
+    @MainActor
+    func testTypingTabAndEnterOnAnEmptyMapSavesThreeNodesAndTheLastTwoReceiveStructuralLinksFromTheFirst() throws {
+        let file = try emptyMap()
+        let folder = file.deletingLastPathComponent()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        app.typeText("alpha one")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("beta two")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("gamma three")
+        app.typeKey("s", modifierFlags: .command)
+
+        var saved: [String: Any] = [:]
+        let written = expectation(for: NSPredicate { _, _ in
+            guard let data = try? self.run("/usr/bin/unzip", ["-p", file.lastPathComponent, "map.json"], in: folder),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  (json["nodes"] as? [Any])?.count == 3
+            else { return false }
+            saved = json
+            return true
+        }, evaluatedWith: nil)
+        wait(for: [written], timeout: 10)
+
+        let nodes = try XCTUnwrap(saved["nodes"] as? [[String: Any]])
+        var ids: [String: Int] = [:]
+        for node in nodes {
+            ids[try XCTUnwrap(node["title"] as? String)] = try XCTUnwrap(node["id"] as? Int)
+        }
+        XCTAssertEqual(Set(ids.keys), ["alpha one", "beta two", "gamma three"])
+        let first = try XCTUnwrap(ids["alpha one"])
+        let child = try XCTUnwrap(ids["beta two"])
+        let sibling = try XCTUnwrap(ids["gamma three"])
+        let links = try XCTUnwrap(saved["links"] as? [[String: Any]]).map { link in
+            SavedLink(source: link["source"] as? Int ?? -1, target: link["target"] as? Int ?? -1, isStructural: link["isStructural"] as? Bool ?? false)
+        }
+        XCTAssertEqual(links, [
+            SavedLink(source: first, target: child, isStructural: true),
+            SavedLink(source: first, target: sibling, isStructural: true),
+        ])
+        app.terminate()
+
+        let reopened = launch(app, opening: file)
+        let labels = reopened.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label)
+        XCTAssertEqual(labels.sorted(), ["alpha one", "beta two", "gamma three"])
+    }
+
+    /// Waits until the saved file has `count` links, since saving takes a moment.
+    private func savedLinks(of file: URL, count: Int) throws -> [SavedLink] {
+        var saved: [[String: Any]] = []
+        let written = expectation(for: NSPredicate { _, _ in
+            guard let data = try? self.run("/usr/bin/unzip", ["-p", file.lastPathComponent, "map.json"], in: file.deletingLastPathComponent()),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let links = json["links"] as? [[String: Any]], links.count == count
+            else { return false }
+            saved = links
+            return true
+        }, evaluatedWith: nil)
+        wait(for: [written], timeout: 10)
+        return saved.map { link in
+            SavedLink(source: link["source"] as? Int ?? -1, target: link["target"] as? Int ?? -1, isStructural: link["isStructural"] as? Bool ?? false)
+        }
+    }
+
+    private func savedNode(titled title: String, in file: URL) throws -> [String: Any] {
+        let data = try run("/usr/bin/unzip", ["-p", file.lastPathComponent, "map.json"], in: file.deletingLastPathComponent())
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        return try XCTUnwrap((json["nodes"] as? [[String: Any]])?.first { $0["title"] as? String == title })
+    }
+
+    private func id(of title: String, in file: URL) throws -> Int {
+        try XCTUnwrap(savedNode(titled: title, in: file)["id"] as? Int)
+    }
+
+    @MainActor
+    private func choose(_ item: String, in app: XCUIApplication) {
+        app.menuBars.menuBarItems["Map"].click()
+        app.menuBars.menuItems[item].click()
+    }
+
+    /// A link drawn from a node back to its source is born a relationship link. Making
+    /// it structural would loop the structure, so the app refuses and says why, and the
+    /// link stays a relationship link, still selected, so Delete removes it.
+    @MainActor
+    func testALinkThatWouldLoopTheStructureIsRefusedWithItsReason() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("top")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("under")
+        app.typeKey(.escape, modifierFlags: [])
+
+        choose("Draw Link", in: app)
+        canvas.descendants(matching: .layoutItem)["top"].click()
+        choose("Structural Link", in: app)
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        XCTAssertTrue(sheet.staticTexts["This link can't join the structure, because the structure would loop back on itself."].exists)
+        sheet.buttons["OK"].click()
+
+        app.typeKey("s", modifierFlags: .command)
+        let links = try savedLinks(of: file, count: 2)
+        let top = try id(of: "top", in: file)
+        let under = try id(of: "under", in: file)
+        XCTAssertEqual(links, [
+            SavedLink(source: top, target: under, isStructural: true),
+            SavedLink(source: under, target: top, isStructural: false),
+        ])
+
+        app.typeKey(.delete, modifierFlags: [])
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertEqual(try savedLinks(of: file, count: 1), [SavedLink(source: top, target: under, isStructural: true)])
+        XCTAssertEqual(canvas.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label).sorted(), ["top", "under"])
+    }
+
+    /// Folding hides what only the folded node leads to. Marking a node central turns
+    /// the structural link it receives into a relationship link.
+    @MainActor
+    func testFoldAndCentralNodeCommandsChangeTheMap() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        let labels = { canvas.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label).sorted() }
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("root")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("one")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("deep")
+        app.typeKey(.escape, modifierFlags: [])
+
+        canvas.descendants(matching: .layoutItem)["one"].click()
+        choose("Fold", in: app)
+        XCTAssertEqual(labels(), ["one", "root"])
+        choose("Fold", in: app)
+        XCTAssertEqual(labels(), ["deep", "one", "root"])
+
+        choose("Central Node", in: app)
+        app.typeKey("s", modifierFlags: .command)
+        let links = try savedLinks(of: file, count: 2)
+        let root = try id(of: "root", in: file)
+        let one = try id(of: "one", in: file)
+        let deep = try id(of: "deep", in: file)
+        XCTAssertEqual(Set(links.map { "\($0.source)>\($0.target) \($0.isStructural)" }), ["\(root)>\(one) false", "\(one)>\(deep) true"])
+    }
+
+    /// Dropped just above its sibling, a node goes before it in its source's order.
+    /// Dropped away from its siblings, it stays where it was dropped, until Unpin hands
+    /// it back to the layout.
+    @MainActor
+    func testDraggingReordersAmongSiblingsAndPinsElsewhereUntilUnpinned() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("root")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("one")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("two")
+        app.typeKey(.escape, modifierFlags: [])
+        let one = canvas.descendants(matching: .layoutItem)["one"]
+        let two = canvas.descendants(matching: .layoutItem)["two"]
+        XCTAssertLessThan(one.frame.midY, two.frame.midY)
+
+        two.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .click(forDuration: 0.3, thenDragTo: one.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.2)))
+        XCTAssertLessThan(two.frame.midY, one.frame.midY, "two did not move above one")
+        let stacked = (one: one.frame, two: two.frame)
+        app.typeKey("s", modifierFlags: .command)
+        let order = try savedLinks(of: file, count: 2).map(\.target)
+        XCTAssertEqual(order, [try id(of: "two", in: file), try id(of: "one", in: file)])
+        XCTAssertNil(try savedNode(titled: "two", in: file)["position"], "two was pinned instead of reordered")
+
+        one.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .click(forDuration: 0.3, thenDragTo: one.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 250, dy: 120)))
+        XCTAssertEqual(one.frame.midX, stacked.one.midX + 250, accuracy: 2)
+        XCTAssertEqual(one.frame.midY, stacked.one.midY + 120, accuracy: 2)
+
+        choose("Unpin", in: app)
+        XCTAssertEqual(one.frame.midX, stacked.one.midX, accuracy: 1)
+        XCTAssertEqual(one.frame.midY, stacked.one.midY, accuracy: 1)
+        XCTAssertEqual(two.frame.midY, stacked.two.midY, accuracy: 1)
+    }
+
+    /// The saved node titled `title`, once a save has written one that passes `check`.
+    private func savedNode(titled title: String, in file: URL, when check: @escaping ([String: Any]) -> Bool) -> [String: Any]? {
+        var found: [String: Any]?
+        let written = expectation(for: NSPredicate { _, _ in
+            guard let data = try? self.run("/usr/bin/unzip", ["-p", file.lastPathComponent, "map.json"], in: file.deletingLastPathComponent()),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let node = (json["nodes"] as? [[String: Any]])?.first(where: { $0["title"] as? String == title }),
+                  check(node)
+            else { return false }
+            found = node
+            return true
+        }, evaluatedWith: nil)
+        wait(for: [written], timeout: 10)
+        return found
+    }
+
+    /// Marked central, root is a balanced map with one and two on its right and three on
+    /// its left. Dropped above three, one crosses to the left, which leaves the map
+    /// unbalanced with only two on its right. Balanced Map deals the three out again.
+    @MainActor
+    func testDraggingAcrossAMapMakesItUnbalancedAndBalancedMapUndoesThat() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        let node = { (title: String) in canvas.descendants(matching: .layoutItem)[title] }
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        app.typeText("root")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("one")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("two")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("three")
+        app.typeKey(.escape, modifierFlags: [])
+        node("root").click()
+        choose("Central Node", in: app)
+        XCTAssertGreaterThan(node("one").frame.midX, node("root").frame.midX)
+        XCTAssertLessThan(node("three").frame.midX, node("root").frame.midX)
+
+        node("one").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .click(forDuration: 0.3, thenDragTo: node("three").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.2)))
+        XCTAssertLessThan(node("one").frame.midX, node("root").frame.midX, "one did not cross to the left")
+        XCTAssertLessThan(node("one").frame.midY, node("three").frame.midY, "one is not above three")
+        app.typeKey("s", modifierFlags: .command)
+        let unbalanced = savedNode(titled: "root", in: file) { $0["rightCount"] != nil }
+        XCTAssertEqual(unbalanced?["ownLayout"] as? String, "map")
+        XCTAssertEqual(unbalanced?["rightCount"] as? Int, 1)
+
+        node("root").click()
+        choose("Balanced Map", in: app)
+        XCTAssertGreaterThan(node("three").frame.midX, node("root").frame.midX, "three did not go back to the right")
+        app.typeKey("s", modifierFlags: .command)
+        let balanced = savedNode(titled: "root", in: file) { $0["rightCount"] == nil }
+        XCTAssertEqual(balanced?["ownLayout"] as? String, "map")
+    }
+
+    @MainActor
+    func testBalancedMapIsOffWhileABalancedMapIsFolded() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        let node = { (title: String) in canvas.descendants(matching: .layoutItem)[title] }
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        app.typeText("root")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("one")
+        app.typeKey(.escape, modifierFlags: [])
+        node("root").click()
+        choose("Central Node", in: app)
+        let balancedMap = app.menuBars.menuItems["Balanced Map"]
+
+        choose("Fold", in: app)
+        app.menuBars.menuBarItems["Map"].click()
+        XCTAssertFalse(balancedMap.isEnabled, "Balanced Map is on for a folded map")
+        app.typeKey(.escape, modifierFlags: [])
+
+        choose("Fold", in: app)
+        app.menuBars.menuBarItems["Map"].click()
+        XCTAssertTrue(balancedMap.isEnabled, "Balanced Map is off for an unfolded map")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    /// A title typed key by key is one undo step. Once every step is undone there is
+    /// nothing to save, so closing the window does not ask.
+    @MainActor
+    func testUndoAndRedoStepThroughANewNodeItsTypedTitleAndItsDeletion() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        let labels = { canvas.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label) }
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        app.typeText("alpha")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(labels(), ["alpha"])
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertEqual(labels(), [])
+
+        let undo: XCUIElement.KeyModifierFlags = .command
+        let redo: XCUIElement.KeyModifierFlags = [.command, .shift]
+        let steps: [(XCUIElement.KeyModifierFlags, [String])] = [
+            (undo, ["alpha"]), (undo, [""]), (undo, []),
+            (redo, [""]), (redo, ["alpha"]), (redo, []),
+            (undo, ["alpha"]), (undo, [""]), (undo, []),
+        ]
+        for (index, (modifiers, expected)) in steps.enumerated() {
+            app.typeKey("z", modifierFlags: modifiers)
+            XCTAssertEqual(labels(), expected, "step \(index)")
+        }
+
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5), "closing asked to save")
+    }
+
+    /// Of 101 edits only the last 100 are undone. The first one stays, so the map is still
+    /// unsaved and closing asks.
+    @MainActor
+    func testUndoGoesBackAHundredStepsAndNoFurther() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        let labels = { canvas.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label) }
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        for _ in 1...100 {
+            app.typeKey(.return, modifierFlags: [])
+        }
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(labels().count, 101)
+
+        for _ in 1...101 {
+            app.typeKey("z", modifierFlags: .command)
+        }
+        XCTAssertEqual(labels(), [""])
+
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5), "closing did not ask to save")
+    }
+
+    /// A node nudged and dropped back into its own gap among its siblings changes nothing,
+    /// so the saved map stays saved and closing does not ask.
+    @MainActor
+    func testDroppingANodeBackIntoItsOwnPlaceLeavesTheMapSaved() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("root")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("one")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("two")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("ten")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("s", modifierFlags: .command)
+
+        let two = canvas.descendants(matching: .layoutItem)["two"]
+        let before = two.frame
+        let middle = two.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.click(forDuration: 0.3, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 6)))
+        XCTAssertEqual(two.frame, before)
+
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5), "closing asked to save")
+    }
+
+    /// Text typed after a save, in the same editor, is a step of its own, so undoing it
+    /// goes back to what was saved and closing then does not ask.
+    @MainActor
+    func testUndoAfterSavingWhileTypingGoesBackToWhatWasSaved() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        let labels = { canvas.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label) }
+
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        app.typeText("ab")
+        app.typeKey("s", modifierFlags: .command)
+        app.typeText("c")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertEqual(labels(), ["abc"])
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(labels(), ["ab"])
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(canvas.waitForNonExistence(timeout: 5), "closing asked to save")
+    }
+}
