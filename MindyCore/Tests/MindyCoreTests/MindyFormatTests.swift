@@ -13,6 +13,46 @@ private func contractJSON() throws -> String {
     return text.hasSuffix("\n") ? String(text.dropLast()) : text
 }
 
+/// The theme of contractJSON(), typed out by hand as Swift values. Its levels between
+/// them use every kind of paint, text color, shape and link shape.
+private func oceanTheme() -> Theme {
+    let gray = RGBAColor(red: 0.3, green: 0.3, blue: 0.3)
+    let brown = RGBAColor(red: 0.5, green: 0.4, blue: 0.3)
+    return Theme(
+        id: ThemeID("ocean"),
+        name: "Ocean",
+        background: RGBAColor(red: 0.9, green: 0.95, blue: 1),
+        palette: Palette(id: PaletteID("waves"), name: "Waves", colors: [
+            RGBAColor(red: 0, green: 0.4, blue: 0.8), RGBAColor(red: 0, green: 0.6, blue: 0.6),
+        ]),
+        center: LevelStyle(
+            color: RGBAColor(red: 0.05, green: 0.2, blue: 0.4), colorFlows: false, fill: .nodeColor, text: .contrasting,
+            border: .none, borderWidth: 0, shape: .ellipse, font: TextFont(size: 24, weight: 700), alignment: .center,
+            padding: CGSize(width: 20, height: 12), linkShape: .curve, linkWidth: 3, gapToTargets: 50, gapBetweenTargets: 35
+        ),
+        main: LevelStyle(
+            color: gray, colorFlows: false, fill: .nodeColorTint, text: .contrastingWithNodeColor, border: .nodeColor,
+            borderWidth: 1.5, shape: .capsule, font: TextFont(family: "Avenir Next", size: 18), alignment: .left,
+            padding: CGSize(width: 18, height: 10), linkShape: .elbow, linkWidth: 2, gapToTargets: 26, gapBetweenTargets: 6
+        ),
+        sub: LevelStyle(
+            color: gray, colorFlows: true, fill: .none, text: .color(RGBAColor(red: 0.1, green: 0.1, blue: 0.1)),
+            border: .nodeColor, borderWidth: 1, shape: .underline, font: TextFont(size: 14, italic: true), alignment: .left,
+            padding: CGSize(width: 6, height: 6), linkShape: .roundedElbow, linkWidth: 1, gapToTargets: 26, gapBetweenTargets: 8
+        ),
+        free: LevelStyle(
+            color: brown, colorFlows: false, fill: .color(RGBAColor(red: 1, green: 1, blue: 1)),
+            text: .color(RGBAColor(red: 0, green: 0, blue: 0)), border: .color(brown), borderWidth: 1, shape: .rect,
+            font: TextFont(size: 16), alignment: .center, padding: CGSize(width: 11, height: 11), linkShape: .straight,
+            linkWidth: 1, gapToTargets: 26, gapBetweenTargets: 8
+        ),
+        relationship: RelationshipStyle(
+            color: RGBAColor(red: 0.5, green: 0, blue: 0.5), width: 2, pattern: .dash, sourceArrow: .dot, targetArrow: .triangle
+        ),
+        taperedMainLinks: true
+    )
+}
+
 /// The same map as contractJSON(), typed out by hand as Swift values. The center's
 /// structural links are in the order 4, 2, which is not their id order.
 private func contractMap() -> MindMap {
@@ -30,7 +70,12 @@ private func contractMap() -> MindMap {
     var twoLines = Node(id: NodeID(value: 4), position: nil)
     twoLines.title = "two\nlines"
     twoLines.ownLayout = .logicLeft
-    twoLines.style = NodeStyle(border: RGBAColor(red: 0.5, green: 0.25, blue: 0.125, alpha: 0.75))
+    twoLines.color = RGBAColor(red: 0.1, green: 0.6, blue: 0.3)
+    twoLines.style = NodeStyle(
+        border: RGBAColor(red: 0.5, green: 0.25, blue: 0.125, alpha: 0.75), borderWidth: 2, shape: .capsule,
+        fontFamily: "Avenir Next", fontSize: 15, fontWeight: 600, italic: true, alignment: .right, linkShape: .elbow,
+        linkWidth: 2.5
+    )
     var pinned = Node(id: NodeID(value: 6), position: CGPoint(x: 240.5, y: -80.25))
     pinned.ownLayout = .orgChart
     var free = Node(id: NodeID(value: 8), position: CGPoint(x: -300, y: 120))
@@ -44,14 +89,18 @@ private func contractMap() -> MindMap {
     var colored = link(10, 4, 9)
     colored.style = LinkStyle(color: RGBAColor(red: 0.9, green: 0.1, blue: 0.1))
     var curved = link(12, 6, 8, structural: false)
-    curved.style = LinkStyle(color: RGBAColor(red: 0, green: 0.5, blue: 1, alpha: 0.5))
+    curved.style = LinkStyle(color: RGBAColor(red: 0, green: 0.5, blue: 1, alpha: 0.5), width: 2, pattern: .dot, sourceArrow: .dot, targetArrow: ArrowShape.none)
     curved.sourceControlPoint = .offset(CGPoint(x: 30, y: -12.5))
     curved.targetControlPoint = .polar(amount: 0.5, angle: -0.25)
 
-    return MindMap(
+    var map = MindMap(
         nodes: [center, folded, twoLines, pinned, free, shared],
         links: [link(5, 1, 4), link(3, 1, 2), link(7, 2, 6), colored, link(11, 8, 9), curved, link(13, 9, 1, structural: false)]
     )
+    map.themes = [ThemeID("ocean"): oceanTheme()]
+    map.defaultTheme = ThemeID("ocean")
+    map.background = RGBAColor(red: 0.95, green: 0.96, blue: 0.9)
+    return map
 }
 
 private func scratchFolder() throws -> URL {
@@ -86,9 +135,12 @@ private func zipped(_ entries: [String: String]) throws -> Data {
     return try #require(archive.data)
 }
 
-private func sameNodesAndLinks(_ read: MindMap, _ written: MindMap, _ comment: Comment? = nil) {
+private func sameMap(_ read: MindMap, _ written: MindMap, _ comment: Comment? = nil) {
     #expect(read.nodes == written.nodes, comment)
     #expect(read.links == written.links, comment)
+    #expect(read.themes == written.themes, comment)
+    #expect(read.defaultTheme == written.defaultTheme, comment)
+    #expect(read.background == written.background, comment)
 }
 
 @Suite("Mindy format contract")
@@ -100,9 +152,7 @@ struct MindyFormatContractTests {
         try contractJSON().write(to: folder.appending(path: "map.json"), atomically: true, encoding: .utf8)
         _ = try run("/usr/bin/zip", ["-q", "-X", "contract.mindy", "map.json"], in: folder)
         let map = try MindMap(mindy: Data(contentsOf: folder.appending(path: "contract.mindy")))
-        let expected = contractMap()
-        #expect(map.nodes == expected.nodes)
-        #expect(map.links == expected.links)
+        sameMap(map, contractMap())
         #expect(map.structuralTargets(of: NodeID(value: 1)) == [NodeID(value: 4), NodeID(value: 2)])
     }
 
@@ -132,21 +182,45 @@ struct MindyFormatContractTests {
         #expect(map.nodes.isEmpty)
         #expect(map.links.isEmpty)
     }
+
+    @Test func aFileWithoutThemesIsInMindysOwnTheme() throws {
+        let map = try MindMap(mindy: zipped(["map.json": #"{"version": 1, "nodes": [{"id": 1, \#(placed)}], "links": []}"#]))
+        #expect(map.themes == [ThemeID("mindy"): .mindy])
+        #expect(map.defaultTheme == ThemeID("mindy"))
+        #expect(map.background == nil)
+    }
+
+    /// The map carries a copy only of the themes it uses.
+    @Test func aThemeNoNodeUsesIsNotKept() throws {
+        let themes = ["used", "unused"].map(themeJSON).joined(separator: ", ")
+        let json = #"{"version": 1, "defaultTheme": "used", "themes": [\#(themes)], "nodes": [{"id": 1, \#(placed)}], "links": []}"#
+        let map = try MindMap(mindy: zipped(["map.json": json]))
+        #expect(Array(map.themes.keys) == [ThemeID("used")])
+        #expect(map.themes[ThemeID("used")]?.center.shape == .rect)
+    }
 }
 
 struct BrokenMap: Sendable, CustomTestStringConvertible {
     let nodes: String
     let links: String
+    /// Fields before the nodes, each followed by a comma.
+    var themes = ""
     let reason: String
 
     var json: String {
-        #"{"version": 1, "nodes": [\#(nodes)], "links": [\#(links)]}"#
+        #"{"version": 1, \#(themes)"nodes": [\#(nodes)], "links": [\#(links)]}"#
     }
 
     var testDescription: String { reason }
 }
 
 private let placed = #""title": "", "position": {"x": 0, "y": 0}"#
+
+/// A theme whose levels are all alike.
+private func themeJSON(_ id: String) -> String {
+    let level = #"{"color": {"red": 0, "green": 0, "blue": 0, "alpha": 1}, "colorFlows": false, "fill": {"kind": "none"}, "text": {"kind": "contrasting"}, "border": {"kind": "none"}, "borderWidth": 0, "shape": "rect", "font": {"size": 12, "weight": 400, "italic": false}, "alignment": "left", "padding": {"width": 1, "height": 1}, "linkShape": "curve", "linkWidth": 1, "gapToTargets": 1, "gapBetweenTargets": 1}"#
+    return #"{"id": "\#(id)", "name": "", "background": {"red": 1, "green": 1, "blue": 1, "alpha": 1}, "center": \#(level), "main": \#(level), "sub": \#(level), "free": \#(level), "relationship": {"color": {"red": 0, "green": 0, "blue": 0, "alpha": 1}, "width": 1, "pattern": "solid", "sourceArrow": "none", "targetArrow": "none"}, "taperedMainLinks": false}"#
+}
 
 @Suite("Mindy format rejections")
 struct MindyFormatRejectionTests {
@@ -234,6 +308,12 @@ struct MindyFormatRejectionTests {
         BrokenMap(nodes: "{\"id\": 1, \(placed)}, {\"id\": 2, \(placed)}, {\"id\": 3, \"title\": \"\"}",
                   links: #"{"id": 4, "source": 1, "target": 2, "isStructural": true}, {"id": 5, "source": 2, "target": 3, "isStructural": true}, {"id": 6, "source": 3, "target": 2, "isStructural": true}"#,
                   reason: "the structural links form a cycle."),
+        BrokenMap(nodes: "{\"id\": 1, \(placed), \"isCenter\": true, \"ownTheme\": \"ocean\"}", links: "",
+                  reason: "node 1 uses theme ocean, which isn't in the map."),
+        BrokenMap(nodes: "{\"id\": 1, \(placed)}", links: "", themes: #""defaultTheme": "ocean", "#,
+                  reason: "the map's theme ocean isn't in the map."),
+        BrokenMap(nodes: "{\"id\": 1, \(placed)}", links: "", themes: #""themes": [\#(themeJSON("mindy")), \#(themeJSON("mindy"))], "#,
+                  reason: "two themes have the id mindy."),
     ])
     func aMapThatBreaksARuleIsTurnedDownWithTheRuleItBreaks(_ broken: BrokenMap) throws {
         let data = try zipped(["map.json": broken.json])
@@ -246,6 +326,8 @@ private struct Seen {
     var counts: [String: Int] = [:]
 
     mutating func note(_ map: MindMap) {
+        if map.background != nil { counts["background", default: 0] += 1 }
+        if map.themes.count > 1 { counts["ownThemeCopy", default: 0] += 1 }
         var sources: [NodeID: Int] = [:]
         for link in map.links where link.isStructural {
             sources[link.target, default: 0] += 1
@@ -254,6 +336,7 @@ private struct Seen {
             let flags: [(String, Bool)] = [
                 ("center", node.isCenter), ("centerTitle", node.centerTitle != nil), ("ownTheme", node.ownTheme != nil),
                 ("folded", node.isFolded), ("fill", node.style.fill != nil), ("text", node.style.text != nil),
+                ("color", node.color != nil), ("shape", node.style.shape != nil), ("font", node.style.fontFamily != nil),
                 ("border", node.style.border != nil), ("emptyTitle", node.title.isEmpty),
                 ("nonASCIITitle", node.title.unicodeScalars.contains { !$0.isASCII }),
                 ("pinned", sources[node.id, default: 0] > 0 && node.position != nil),
@@ -271,6 +354,7 @@ private struct Seen {
         for link in map.links {
             if !link.isStructural { counts["relationship", default: 0] += 1 }
             if link.style.color != nil { counts["linkColor", default: 0] += 1 }
+            if link.style.pattern != nil { counts["linkPattern", default: 0] += 1 }
             for point in [link.sourceControlPoint, link.targetControlPoint].compactMap(\.self) {
                 if case .offset = point { counts["offset", default: 0] += 1 } else { counts["polar", default: 0] += 1 }
             }
@@ -298,13 +382,36 @@ private func decorate(_ map: inout MindMap, _ rng: inout SplitMix64) {
         if rng.below(2) == 0 {
             map.nodes[id]!.style = NodeStyle(fill: color(&rng), text: rng.below(2) == 0 ? color(&rng) : nil, border: color(&rng))
         }
+        if rng.below(3) == 0 {
+            map.nodes[id]!.color = color(&rng)
+        }
+        if rng.below(3) == 0 {
+            map.nodes[id]!.style.borderWidth = Double(rng.below(40)) / 8
+            map.nodes[id]!.style.shape = rng.pick(NodeShape.allCases)
+            map.nodes[id]!.style.fontFamily = rng.pick(["Avenir Next", "Ğ font"])
+            map.nodes[id]!.style.fontSize = Double(8 + rng.below(30))
+            map.nodes[id]!.style.fontWeight = 100 * (1 + rng.below(9))
+            map.nodes[id]!.style.italic = rng.below(2) == 0
+            map.nodes[id]!.style.alignment = rng.pick(TextAlignment.allCases)
+            map.nodes[id]!.style.linkShape = rng.pick(LinkShape.allCases)
+            map.nodes[id]!.style.linkWidth = Double(rng.below(40)) / 8
+        }
         map.nodes[id]!.ownLayout = rng.pick([nil, Layout.map(.balanced), .map(.unbalanced(rightCount: Int(rng.below(4)))), .logicRight, .logicLeft, .orgChart])!
         if let position = map.nodes[id]!.position {
             map.nodes[id]!.position = CGPoint(x: position.x + 0.1, y: position.y - 1.0 / 3)
         }
     }
+    if rng.below(2) == 0 {
+        map.background = color(&rng)
+    }
     for index in map.links.indices {
         if rng.below(2) == 0 { map.links[index].style = LinkStyle(color: color(&rng)) }
+        if rng.below(3) == 0 {
+            map.links[index].style.width = Double(rng.below(40)) / 8
+            map.links[index].style.pattern = rng.pick(LinePattern.allCases)
+            map.links[index].style.sourceArrow = rng.pick(ArrowShape.allCases)
+            map.links[index].style.targetArrow = rng.pick(ArrowShape.allCases)
+        }
         guard !map.links[index].isStructural else { continue }
         map.links[index].sourceControlPoint = controlPoint(&rng)
         map.links[index].targetControlPoint = controlPoint(&rng)
@@ -325,12 +432,13 @@ struct MindyFormatRoundTripTests {
             decorate(&map, &rng)
             try #require(brokenInvariants(map) == [], "seed \(seed)")
             seen.note(map)
-            sameNodesAndLinks(try MindMap(mindy: map.mindyData()), map, "seed \(seed)")
+            sameMap(try MindMap(mindy: map.mindyData()), map, "seed \(seed)")
         }
         #expect(Set(seen.counts.keys) == [
             "center", "centerTitle", "ownTheme", "folded", "fill", "text", "border", "emptyTitle", "nonASCIITitle",
             "pinned", "shared", "fractionalPosition", "balancedMap", "unbalancedMap", "logicRight", "logicLeft", "orgChart",
-            "relationship", "linkColor", "offset", "polar",
+            "relationship", "linkColor", "offset", "polar", "color", "shape", "font", "linkPattern", "background",
+            "ownThemeCopy",
         ])
     }
 
@@ -340,7 +448,7 @@ struct MindyFormatRoundTripTests {
         #expect(!files.isEmpty)
         for name in files.sorted() {
             let map = try MindMap(xmind: Data(contentsOf: folder.appending(path: name)))
-            sameNodesAndLinks(try MindMap(mindy: map.mindyData()), map, "\(name)")
+            sameMap(try MindMap(mindy: map.mindyData()), map, "\(name)")
         }
     }
 }
@@ -354,7 +462,7 @@ struct MindyArchiveRoundTripTests {
         #expect(!paths.isEmpty)
         for path in paths.sorted() {
             let map = try MindMap(xmind: Data(contentsOf: archive.appending(path: path)))
-            sameNodesAndLinks(try MindMap(mindy: map.mindyData()), map, "\(path)")
+            sameMap(try MindMap(mindy: map.mindyData()), map, "\(path)")
         }
     }
 }

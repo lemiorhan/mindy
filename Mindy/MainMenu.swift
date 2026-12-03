@@ -4,7 +4,7 @@ import AppKit
 enum MainMenu {
     static func make() -> NSMenu {
         let mainMenu = NSMenu()
-        for submenu in [appMenu(), fileMenu(), editMenu(), mapMenu()] {
+        for submenu in [appMenu(), fileMenu(), editMenu(), viewMenu(), mapMenu()] {
             let item = NSMenuItem()
             item.submenu = submenu
             mainMenu.addItem(item)
@@ -43,6 +43,13 @@ enum MainMenu {
         menu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         menu.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
         menu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        return menu
+    }
+
+    private static func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: "View")
+        menu.addItem(withTitle: "Show Inspector", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i")
+            .keyEquivalentModifierMask = [.command, .option]
         return menu
     }
 

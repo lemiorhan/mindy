@@ -8,7 +8,7 @@ final class SaveTests: XCTestCase {
 
     @MainActor
     private func launch(_ app: XCUIApplication, opening file: URL) -> XCUIElement {
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", file.path]
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", FileManager.default.temporaryDirectory.appending(path: "no-library.json").path, file.path]
         app.launch()
         let canvas = app.descendants(matching: .any).matching(identifier: "canvas").firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))

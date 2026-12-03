@@ -51,14 +51,49 @@ final class MindMapDocument: NSDocument {
         scrollView.hasHorizontalScroller = true
         scrollView.allowsMagnification = true
         scrollView.minMagnification = 0.05
-        scrollView.backgroundColor = .white
         let canvasView = CanvasView(map: map, document: self)
         self.canvasView = canvasView
         scrollView.documentView = canvasView
-        window.contentView = scrollView
+        let canvasController = NSViewController()
+        canvasController.view = scrollView
+        let inspector = InspectorViewController()
+        let split = NSSplitViewController()
+        split.addSplitViewItem(NSSplitViewItem(viewController: canvasController))
+        let inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
+        inspectorItem.minimumThickness = InspectorViewController.width
+        split.addSplitViewItem(inspectorItem)
+        window.contentViewController = split
+        window.setContentSize(NSSize(width: 1024, height: 720))
+        inspector.canvasView = canvasView
+        window.layoutIfNeeded()
         fit(canvasView, in: scrollView)
         window.center()
         addWindowController(NSWindowController(window: window))
+        DispatchQueue.main.async { [weak self] in
+            self?.offerLibraryChanges(in: window)
+        }
+    }
+
+    /// The map keeps its own copy of each theme it uses. When the library's copy of one
+    /// differs, the map offers to take it, once, as it opens. Taking it is one undo step.
+    private func offerLibraryChanges(in window: NSWindow) {
+        let changes = Library.shared.styles.changes(for: map)
+        guard !changes.isEmpty else { return }
+        let alert = NSAlert()
+        alert.messageText = changes.count == 1
+            ? "The theme \u{201C}\(changes[0].name)\u{201D} has changed in the library."
+            : "\(changes.count) themes this map uses have changed in the library."
+        alert.informativeText = "Update the map to the library\u{2019}s version, or keep the map\u{2019}s own copy."
+        alert.addButton(withTitle: "Update")
+        alert.addButton(withTitle: "Keep Map\u{2019}s Copy")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            var updated = map
+            for theme in changes where updated.themes[theme.id] != nil {
+                updated.updateTheme(theme)
+            }
+            change(to: updated, named: "Update Themes")
+        }
     }
 
     /// Shows the whole map, but never larger than its real size.

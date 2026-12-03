@@ -4,6 +4,8 @@ import Testing
 
 private let red = RGBAColor(red: 1, green: 0, blue: 0)
 private let green = RGBAColor(red: 0, green: 1, blue: 0)
+private let dark = flowTheme("dark", palette: nil, subColorFlows: true)
+private let light = flowTheme("light", palette: nil, subColorFlows: true)
 
 private func newCenter(_ map: inout MindMap) -> NodeID {
     let id = map.addFreeNode(at: .zero)
@@ -46,7 +48,7 @@ struct DerivedRulesTests {
         var s = try PaymentRiskFraud()
         let flow = s.map.colorFlow()
         #expect(flow.nodes[s.fraud] == .palette(0))
-        #expect(flow.links[s.riskToFraud] == .theme)
+        #expect(flow.links[s.riskToFraud] == .relationship)
         #expect(!s.map.isPinned(s.fraud))
         s.map.setFolded(true, node: s.payment)
         #expect(s.map.hiddenNodes() == [s.fraud])
@@ -56,9 +58,9 @@ struct DerivedRulesTests {
         var s = try PaymentRiskFraud()
         try s.map.setStructural(true, link: s.riskToFraud, places: [s.fraud: CGPoint(x: 3, y: 4)])
         let flow = s.map.colorFlow()
-        #expect(flow.nodes[s.fraud] == .theme)
-        #expect(flow.links[s.paymentToFraud] == .theme)
-        #expect(flow.links[s.riskToFraud] == .theme)
+        #expect(flow.nodes[s.fraud] == .theme(.sub))
+        #expect(flow.links[s.paymentToFraud] == .theme(.sub))
+        #expect(flow.links[s.riskToFraud] == .theme(.sub))
         #expect(s.map.isPinned(s.fraud))
         s.map.setFolded(true, node: s.payment)
         #expect(s.map.hiddenNodes() == [])
@@ -121,7 +123,7 @@ struct DerivedRulesTests {
         let a = map.tab(from: c)
         let b = map.tab(from: a)
         let f = map.addFreeNode(at: .zero)
-        try map.setOwnTheme(ThemeID("dark"), of: f)
+        try map.setOwnTheme(dark, of: f)
         try map.drawLink(from: c, to: b)
         try map.drawLink(from: f, to: b)
         #expect(map.levels()[b] == .sub)
@@ -205,7 +207,7 @@ struct DerivedRulesTests {
         let b = map.tab(from: c)
         let d = map.tab(from: c)
         let flow = map.colorFlow()
-        #expect(flow.nodes == [c: .theme, a: .palette(0), b: .palette(1), d: .palette(2)])
+        #expect(flow.nodes == [c: .theme(.center), a: .palette(0), b: .palette(1), d: .palette(2)])
     }
 
     @Test func reorderingChangesTheMainNodesPaletteColor() {
@@ -236,26 +238,52 @@ struct DerivedRulesTests {
         let a = map.tab(from: c)
         let b = map.tab(from: a)
         let d = map.tab(from: b)
-        map.setStyle(NodeStyle(fill: green), of: b)
+        map.setColor(green, of: b)
         let flow = map.colorFlow()
         #expect(flow.nodes[a] == .palette(0))
         #expect(flow.nodes[b] == .own(green))
         #expect(flow.nodes[d] == .own(green))
     }
 
-    @Test func onlyTheFillIsANodesOwnColor() {
+    @Test func aFillTextOrBorderChosenByHandIsNotTheNodesColor() {
         var map = MindMap()
         let c = newCenter(&map)
         let a = map.tab(from: c)
-        map.setStyle(NodeStyle(text: red, border: red), of: a)
-        #expect(map.colorFlow().nodes[a] == .palette(0))
+        let b = map.tab(from: a)
+        map.setStyle(NodeStyle(fill: red, text: red, border: red), of: a)
+        let flow = map.colorFlow()
+        #expect(flow.nodes[a] == .palette(0))
+        #expect(flow.nodes[b] == .palette(0))
+    }
+
+    @Test func aSubNodeTakesTheThemesColorWhenItsThemeStopsTheFlow() throws {
+        var map = MindMap()
+        let c = newCenter(&map)
+        let a = map.tab(from: c)
+        let b = map.tab(from: a)
+        let d = map.tab(from: b)
+        map.setColor(green, of: b)
+        try map.setOwnTheme(flowTheme("still", palette: nil, subColorFlows: false), of: c)
+        let flow = map.colorFlow()
+        #expect(flow.nodes == [c: .theme(.center), a: .theme(.main), b: .own(green), d: .theme(.sub)])
+    }
+
+    @Test func mainNodesTakeTheThemesColorWhenTheThemeHasNoPalette() throws {
+        var map = MindMap()
+        let c = newCenter(&map)
+        let a = map.tab(from: c)
+        let b = map.tab(from: a)
+        try map.setOwnTheme(dark, of: c)
+        let flow = map.colorFlow()
+        #expect(flow.nodes[a] == .theme(.main))
+        #expect(flow.nodes[b] == .theme(.main))
     }
 
     @Test func aCentersOwnColorDoesNotFlowToItsMainNodes() {
         var map = MindMap()
         let c = newCenter(&map)
         let a = map.tab(from: c)
-        map.setStyle(NodeStyle(fill: red), of: c)
+        map.setColor(red, of: c)
         let flow = map.colorFlow()
         #expect(flow.nodes[c] == .own(red))
         #expect(flow.nodes[a] == .palette(0))
@@ -270,8 +298,8 @@ struct DerivedRulesTests {
         try connect(&map, b, x)
         let under = map.tab(from: x)
         let flow = map.colorFlow()
-        #expect(flow.nodes[x] == .theme)
-        #expect(flow.nodes[under] == .theme)
+        #expect(flow.nodes[x] == .theme(.sub))
+        #expect(flow.nodes[under] == .theme(.sub))
     }
 
     @Test func aNodeWithSeveralSourcesKeepsItsOwnColor() throws {
@@ -281,7 +309,7 @@ struct DerivedRulesTests {
         let b = map.tab(from: c)
         let x = map.tab(from: a)
         try connect(&map, b, x)
-        map.setStyle(NodeStyle(fill: red), of: x)
+        map.setColor(red, of: x)
         #expect(map.colorFlow().nodes[x] == .own(red))
     }
 
@@ -293,7 +321,7 @@ struct DerivedRulesTests {
         let b = map.tab(from: c)
         try connect(&map, a, x)
         let flow = map.colorFlow()
-        #expect(flow.nodes[x] == .theme)
+        #expect(flow.nodes[x] == .theme(.main))
         #expect(flow.nodes[b] == .palette(2))
     }
 
@@ -303,9 +331,9 @@ struct DerivedRulesTests {
         let a = map.tab(from: f)
         let g = map.addFreeNode(at: .zero)
         let b = map.tab(from: g)
-        map.setStyle(NodeStyle(fill: red), of: g)
+        map.setColor(red, of: g)
         let flow = map.colorFlow()
-        #expect(flow.nodes == [f: .theme, a: .theme, g: .own(red), b: .own(red)])
+        #expect(flow.nodes == [f: .theme(.free), a: .theme(.free), g: .own(red), b: .own(red)])
     }
 
     @Test func aStructuralLinkTakesTheColorOfTheNodeAtItsEnd() {
@@ -313,14 +341,14 @@ struct DerivedRulesTests {
         let c = newCenter(&map)
         let a = map.tab(from: c)
         let toA = map.links.last!.id
-        map.setStyle(NodeStyle(fill: red), of: c)
+        map.setColor(red, of: c)
         map.tab(from: a)
         let toB = map.links.last!.id
-        map.setStyle(NodeStyle(fill: green), of: a)
+        map.setColor(green, of: a)
         let flow = map.colorFlow()
         #expect(flow.links[toA] == .own(green))
         #expect(flow.links[toB] == .own(green))
-        map.setStyle(NodeStyle(), of: a)
+        map.setColor(nil, of: a)
         #expect(map.colorFlow().links[toA] == .palette(0))
     }
 
@@ -329,9 +357,9 @@ struct DerivedRulesTests {
         let c = newCenter(&map)
         let a = map.tab(from: c)
         let b = map.tab(from: c)
-        map.setStyle(NodeStyle(fill: red), of: b)
+        map.setColor(red, of: b)
         let link = try map.drawLink(from: a, to: b)
-        #expect(map.colorFlow().links[link] == .theme)
+        #expect(map.colorFlow().links[link] == .relationship)
     }
 
     @Test func aLinksOwnColorWins() throws {
@@ -366,8 +394,8 @@ struct DerivedRulesTests {
         let f = map.addFreeNode(at: .zero)
         let d = map.tab(from: f)
         map.addFreeNode(at: .zero)
-        try map.setOwnTheme(ThemeID("dark"), of: c)
-        try map.setOwnTheme(ThemeID("light"), of: f)
+        try map.setOwnTheme(dark, of: c)
+        try map.setOwnTheme(light, of: f)
         #expect(map.resolvedThemes() == [
             c: ThemeID("dark"), a: ThemeID("dark"), b: ThemeID("dark"),
             f: ThemeID("light"), d: ThemeID("light"),
@@ -380,9 +408,22 @@ struct DerivedRulesTests {
         let c2 = newCenter(&map)
         let x = map.tab(from: c1)
         try connect(&map, c2, x)
-        try map.setOwnTheme(ThemeID("dark"), of: c1)
-        try map.setOwnTheme(ThemeID("light"), of: c2)
+        try map.setOwnTheme(dark, of: c1)
+        try map.setOwnTheme(light, of: c2)
         #expect(map.resolvedThemes()[x] == nil)
+    }
+
+    @Test func aNodeReachedFromANodeThatChoseTheMapsThemeAndOneThatChoseAnotherUsesTheMapsTheme() throws {
+        var map = MindMap()
+        let c1 = newCenter(&map)
+        let c2 = newCenter(&map)
+        let x = map.tab(from: c2)
+        let y = map.tab(from: x)
+        try connect(&map, c1, x)
+        try map.setOwnTheme(.mindy, of: c1)
+        try map.setOwnTheme(dark, of: c2)
+        #expect(map.resolvedThemes() == [c2: ThemeID("dark")])
+        #expect(map.resolvedThemes()[y] == nil)
     }
 
     @Test func aNodeReachedFromTwoNodesThatChoseTheSameThemeUsesThatTheme() throws {
@@ -391,8 +432,8 @@ struct DerivedRulesTests {
         let c2 = newCenter(&map)
         let x = map.tab(from: c1)
         try connect(&map, c2, x)
-        try map.setOwnTheme(ThemeID("dark"), of: c1)
-        try map.setOwnTheme(ThemeID("dark"), of: c2)
+        try map.setOwnTheme(dark, of: c1)
+        try map.setOwnTheme(dark, of: c2)
         #expect(map.resolvedThemes()[x] == ThemeID("dark"))
     }
 
@@ -402,7 +443,7 @@ struct DerivedRulesTests {
         let c2 = newCenter(&map)
         let x = map.tab(from: c1)
         try connect(&map, c2, x)
-        try map.setOwnTheme(ThemeID("dark"), of: c1)
+        try map.setOwnTheme(dark, of: c1)
         #expect(map.resolvedThemes()[x] == ThemeID("dark"))
     }
 
@@ -411,8 +452,8 @@ struct DerivedRulesTests {
         let c = newCenter(&map)
         let f = map.addFreeNode(at: .zero)
         let under = map.tab(from: f)
-        try map.setOwnTheme(ThemeID("dark"), of: c)
-        try map.setOwnTheme(ThemeID("light"), of: f)
+        try map.setOwnTheme(dark, of: c)
+        try map.setOwnTheme(light, of: f)
         try connect(&map, c, f)
         #expect(map.resolvedThemes()[f] == ThemeID("dark"))
         #expect(map.resolvedThemes()[under] == ThemeID("dark"))

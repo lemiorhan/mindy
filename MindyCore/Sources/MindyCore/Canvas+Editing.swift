@@ -16,6 +16,9 @@ public struct ReorderSlot: Equatable, Sendable {
 }
 
 extension Canvas {
+    /// How far past the first or the last box of a stack the drop guide is drawn.
+    static let guideBeyondStack: CGFloat = 5
+
     /// The middle of every box, which is what the editing commands take as a node's place.
     public var places: [NodeID: CGPoint] {
         boxes.mapValues { CGPoint(x: $0.midX, y: $0.midY) }
@@ -96,8 +99,8 @@ extension Canvas {
             guard along >= zoneStart, along < zoneEnd, across >= axis.acrossStart(span), across <= axis.acrossEnd(span) else { continue }
             let line: CGFloat = switch (before, after) {
             case let (before?, after?): (axis.trail(before) + axis.lead(after)) / 2
-            case let (nil, after?): axis.lead(after) - MindMap.verticalGap / 2
-            case let (before?, nil): axis.trail(before) + MindMap.verticalGap / 2
+            case let (nil, after?): axis.lead(after) - Self.guideBeyondStack
+            case let (before?, nil): axis.trail(before) + Self.guideBeyondStack
             case (nil, nil): preconditionFailure("A slot has a box on at least one side")
             }
             return Slot(index: slot.index, lineStart: axis.point(along: line, across: axis.acrossStart(span)),

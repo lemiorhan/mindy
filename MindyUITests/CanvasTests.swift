@@ -9,7 +9,7 @@ final class CanvasTests: XCTestCase {
     @MainActor
     private func open(_ fixture: String) -> XCUIElement {
         let app = XCUIApplication()
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", Self.fixtures.appending(path: fixture).path]
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", FileManager.default.temporaryDirectory.appending(path: "no-library.json").path, Self.fixtures.appending(path: fixture).path]
         app.launch()
         let canvas = app.descendants(matching: .any).matching(identifier: "canvas").firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))

@@ -6,7 +6,7 @@ import Testing
 /// x 82 to 182 on the right and from -182 to -82 on the left: half the source's width,
 /// a gap of 32, then the target. Stacked targets are 10 apart.
 private func canvas(_ map: MindMap) -> Canvas {
-    Canvas(map: map, levels: map.levels(), sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) }, centerTitleSizes: [:])
+    Canvas(map: map, sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) }, centerTitleSizes: [:])
 }
 
 @Suite("Canvas editing geometry")

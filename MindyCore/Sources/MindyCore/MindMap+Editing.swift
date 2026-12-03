@@ -78,6 +78,7 @@ extension MindMap {
         nodes[id]!.isCenter = false
         nodes[id]!.centerTitle = nil
         nodes[id]!.ownTheme = nil
+        dropUnusedThemes()
     }
 
     public mutating func setFolded(_ isFolded: Bool, node id: NodeID) {
@@ -92,6 +93,7 @@ extension MindMap {
         for id in deleted {
             nodes[id] = nil
         }
+        dropUnusedThemes()
     }
 
     public mutating func deleteLinks(_ ids: Set<LinkID>, places: [NodeID: CGPoint]) {
@@ -151,6 +153,28 @@ extension MindMap {
         nodes[id]!.style = style
     }
 
+    /// Nil gives the node the color its theme gives it.
+    public mutating func setColor(_ color: RGBAColor?, of id: NodeID) {
+        nodes[id]!.color = color
+    }
+
+    public mutating func setBackground(_ color: RGBAColor?) {
+        background = color
+    }
+
+    /// Replaces the map's copy of a theme it uses.
+    public mutating func updateTheme(_ theme: Theme) {
+        precondition(themes[theme.id] != nil, "The map does not use theme \(theme.id.value)")
+        themes[theme.id] = theme
+    }
+
+    /// The map keeps a copy of the theme, replacing any copy with the same id.
+    public mutating func setDefaultTheme(_ theme: Theme) {
+        themes[theme.id] = theme
+        defaultTheme = theme.id
+        dropUnusedThemes()
+    }
+
     public mutating func setStyle(_ style: LinkStyle, ofLink id: LinkID) {
         links[linkIndex(id)].style = style
     }
@@ -160,9 +184,27 @@ extension MindMap {
         nodes[id]!.centerTitle = title
     }
 
-    public mutating func setOwnTheme(_ theme: ThemeID?, of id: NodeID) throws(EditRejection) {
+    /// The map keeps a copy of the theme, replacing any copy with the same id.
+    public mutating func setOwnTheme(_ theme: Theme?, of id: NodeID) throws(EditRejection) {
         guard structuralSources(of: id).isEmpty else { throw .ownThemeNeedsCenterOrFreeNode }
-        nodes[id]!.ownTheme = theme
+        if let theme {
+            themes[theme.id] = theme
+        }
+        nodes[id]!.ownTheme = theme?.id
+        dropUnusedThemes()
+    }
+
+    /// The map carries a copy of the themes it uses, and of no other.
+    mutating func dropUnusedThemes() {
+        var used: Set = [defaultTheme]
+        for node in nodes.values {
+            if let theme = node.ownTheme {
+                used.insert(theme)
+            }
+        }
+        if themes.count != used.count {
+            themes = themes.filter { used.contains($0.key) }
+        }
     }
 
     private mutating func joinStructure(linkAt index: Int, places: [NodeID: CGPoint]) throws(EditRejection) {
@@ -179,6 +221,7 @@ extension MindMap {
             if nodes[target]!.isCenter {
                 unmarkCenter(target)
             }
+            dropUnusedThemes()
         } else if nodes[target]!.position == nil {
             nodes[target]!.position = place(of: target, in: places)
         }

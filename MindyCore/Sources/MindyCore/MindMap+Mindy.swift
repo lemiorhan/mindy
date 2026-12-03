@@ -59,7 +59,27 @@ extension MindMap {
         if let problem = Self.problem(nodes: nodes, links: links) {
             throw .brokenMap(problem)
         }
+        var themes: [ThemeID: Theme] = [Theme.mindy.id: .mindy]
+        if let written = file.themes {
+            themes = [:]
+            for theme in written.map(\.theme) {
+                guard themes.updateValue(theme, forKey: theme.id) == nil else {
+                    throw .brokenMap("two themes have the id \(theme.id.value).")
+                }
+            }
+        }
+        let defaultTheme = file.defaultTheme.map(ThemeID.init) ?? Theme.mindy.id
+        guard themes[defaultTheme] != nil else {
+            throw .brokenMap("the map's theme \(defaultTheme.value) isn't in the map.")
+        }
+        if let node = nodes.first(where: { $0.ownTheme.map { themes[$0] == nil } ?? false }) {
+            throw .brokenMap("node \(node.id.value) uses theme \(node.ownTheme!.value), which isn't in the map.")
+        }
         self.init(nodes: nodes, links: links)
+        self.themes = themes
+        self.defaultTheme = defaultTheme
+        background = file.background?.color
+        dropUnusedThemes()
     }
 
     /// A zip holding map.json. Nodes are written in id order, so the same map always
@@ -68,7 +88,10 @@ extension MindMap {
         let file = MindyFile(
             version: Self.mindyVersion,
             nodes: nodes.values.sorted { $0.id.value < $1.id.value }.map(MindyNode.init),
-            links: links.map(MindyLink.init)
+            links: links.map(MindyLink.init),
+            themes: themes.values.sorted { $0.id.value < $1.id.value }.map(MindyTheme.init),
+            defaultTheme: defaultTheme.value,
+            background: background.map(MindyColor.init)
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
@@ -138,20 +161,35 @@ extension MindMap {
     }
 }
 
+extension Theme {
+    /// The theme as the .mindy format writes it, with its keys sorted: two themes with
+    /// the same content give the same text.
+    var canonicalJSON: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try! encoder.encode(MindyTheme(self)), as: UTF8.self)
+    }
+}
+
 private struct MindyVersion: Decodable {
     let version: Int
 }
 
+/// A file without themes is drawn in Mindy's own theme.
 private struct MindyFile: Codable {
     let version: Int
     let nodes: [MindyNode]
     let links: [MindyLink]
+    let themes: [MindyTheme]?
+    let defaultTheme: String?
+    let background: MindyColor?
 }
 
 /// Fields left at their default are not written: no `false`, no `null`.
 private struct MindyNode: Codable {
     let id: Int
     let title: String
+    let color: MindyColor?
     let style: MindyNodeStyle?
     let position: MindyPoint?
     let isCenter: Bool?
@@ -165,11 +203,12 @@ private struct MindyNode: Codable {
     init(_ node: Node) {
         id = node.id.value
         title = node.title
+        color = node.color.map(MindyColor.init)
         style = node.style == NodeStyle() ? nil : MindyNodeStyle(node.style)
         position = node.position.map(MindyPoint.init)
         isCenter = node.isCenter ? true : nil
         centerTitle = node.centerTitle
-        ownTheme = node.ownTheme?.name
+        ownTheme = node.ownTheme?.value
         isFolded = node.isFolded ? true : nil
         ownLayout = node.ownLayout.map(MindyLayout.init)
         if case .map(.unbalanced(let rightCount)) = node.ownLayout {
@@ -190,6 +229,7 @@ private struct MindyNode: Codable {
     var node: Node {
         var node = Node(id: NodeID(value: id), position: position.map { CGPoint(x: $0.x, y: $0.y) })
         node.title = title
+        node.color = color?.color
         node.style = style?.style ?? NodeStyle()
         node.isCenter = isCenter ?? false
         node.centerTitle = centerTitle
@@ -214,14 +254,14 @@ private struct MindyLink: Codable {
         source = link.source.value
         target = link.target.value
         isStructural = link.isStructural
-        style = link.style == LinkStyle() ? nil : MindyLinkStyle(color: link.style.color.map(MindyColor.init))
+        style = link.style == LinkStyle() ? nil : MindyLinkStyle(link.style)
         sourceControlPoint = link.sourceControlPoint.map(MindyControlPoint.init)
         targetControlPoint = link.targetControlPoint.map(MindyControlPoint.init)
     }
 
     var link: Link {
         var link = Link(id: LinkID(value: id), source: NodeID(value: source), target: NodeID(value: target), isStructural: isStructural)
-        link.style = LinkStyle(color: style?.color?.color)
+        link.style = style?.style ?? LinkStyle()
         link.sourceControlPoint = sourceControlPoint?.point
         link.targetControlPoint = targetControlPoint?.point
         return link
@@ -232,20 +272,243 @@ private struct MindyNodeStyle: Codable {
     let fill: MindyColor?
     let text: MindyColor?
     let border: MindyColor?
+    let borderWidth: Double?
+    let shape: NodeShape?
+    let fontFamily: String?
+    let fontSize: Double?
+    let fontWeight: Int?
+    let italic: Bool?
+    let alignment: TextAlignment?
+    let linkShape: LinkShape?
+    let linkWidth: Double?
 
     init(_ style: NodeStyle) {
         fill = style.fill.map(MindyColor.init)
         text = style.text.map(MindyColor.init)
         border = style.border.map(MindyColor.init)
+        borderWidth = style.borderWidth
+        shape = style.shape
+        fontFamily = style.fontFamily
+        fontSize = style.fontSize
+        fontWeight = style.fontWeight
+        italic = style.italic
+        alignment = style.alignment
+        linkShape = style.linkShape
+        linkWidth = style.linkWidth
     }
 
     var style: NodeStyle {
-        NodeStyle(fill: fill?.color, text: text?.color, border: border?.color)
+        NodeStyle(
+            fill: fill?.color, text: text?.color, border: border?.color, borderWidth: borderWidth, shape: shape,
+            fontFamily: fontFamily, fontSize: fontSize, fontWeight: fontWeight, italic: italic, alignment: alignment,
+            linkShape: linkShape, linkWidth: linkWidth
+        )
     }
 }
 
 private struct MindyLinkStyle: Codable {
     let color: MindyColor?
+    let width: Double?
+    let pattern: LinePattern?
+    let sourceArrow: ArrowShape?
+    let targetArrow: ArrowShape?
+
+    init(_ style: LinkStyle) {
+        color = style.color.map(MindyColor.init)
+        width = style.width
+        pattern = style.pattern
+        sourceArrow = style.sourceArrow
+        targetArrow = style.targetArrow
+    }
+
+    var style: LinkStyle {
+        LinkStyle(color: color?.color, width: width, pattern: pattern, sourceArrow: sourceArrow, targetArrow: targetArrow)
+    }
+}
+
+private struct MindyTheme: Codable {
+    let id: String
+    let name: String
+    let background: MindyColor
+    let palette: MindyPalette?
+    let center: MindyLevelStyle
+    let main: MindyLevelStyle
+    let sub: MindyLevelStyle
+    let free: MindyLevelStyle
+    let relationship: MindyRelationshipStyle
+    let taperedMainLinks: Bool
+
+    init(_ theme: Theme) {
+        id = theme.id.value
+        name = theme.name
+        background = MindyColor(theme.background)
+        palette = theme.palette.map(MindyPalette.init)
+        center = MindyLevelStyle(theme.center)
+        main = MindyLevelStyle(theme.main)
+        sub = MindyLevelStyle(theme.sub)
+        free = MindyLevelStyle(theme.free)
+        relationship = MindyRelationshipStyle(theme.relationship)
+        taperedMainLinks = theme.taperedMainLinks
+    }
+
+    var theme: Theme {
+        Theme(
+            id: ThemeID(id), name: name, background: background.color, palette: palette?.palette, center: center.style,
+            main: main.style, sub: sub.style, free: free.style, relationship: relationship.style, taperedMainLinks: taperedMainLinks
+        )
+    }
+}
+
+private struct MindyPalette: Codable {
+    let id: String
+    let name: String
+    let colors: [MindyColor]
+
+    init(_ palette: Palette) {
+        id = palette.id.value
+        name = palette.name
+        colors = palette.colors.map(MindyColor.init)
+    }
+
+    var palette: Palette {
+        Palette(id: PaletteID(id), name: name, colors: colors.map(\.color))
+    }
+}
+
+private struct MindyLevelStyle: Codable {
+    let color: MindyColor
+    let colorFlows: Bool
+    let fill: MindyPaint
+    let text: MindyText
+    let border: MindyPaint
+    let borderWidth: Double
+    let shape: NodeShape
+    let font: TextFont
+    let alignment: TextAlignment
+    let padding: MindySize
+    let linkShape: LinkShape
+    let linkWidth: Double
+    let gapToTargets: Double
+    let gapBetweenTargets: Double
+
+    init(_ style: LevelStyle) {
+        color = MindyColor(style.color)
+        colorFlows = style.colorFlows
+        fill = MindyPaint(style.fill)
+        text = MindyText(style.text)
+        border = MindyPaint(style.border)
+        borderWidth = style.borderWidth
+        shape = style.shape
+        font = style.font
+        alignment = style.alignment
+        padding = MindySize(width: style.padding.width, height: style.padding.height)
+        linkShape = style.linkShape
+        linkWidth = style.linkWidth
+        gapToTargets = style.gapToTargets
+        gapBetweenTargets = style.gapBetweenTargets
+    }
+
+    var style: LevelStyle {
+        LevelStyle(
+            color: color.color, colorFlows: colorFlows, fill: fill.paint, text: text.text, border: border.paint,
+            borderWidth: borderWidth, shape: shape, font: font, alignment: alignment,
+            padding: CGSize(width: padding.width, height: padding.height), linkShape: linkShape, linkWidth: linkWidth,
+            gapToTargets: gapToTargets, gapBetweenTargets: gapBetweenTargets
+        )
+    }
+}
+
+private struct MindySize: Codable {
+    let width: Double
+    let height: Double
+}
+
+/// `{"kind": "none"}`, `{"kind": "nodeColor"}`, `{"kind": "nodeColorTint"}` or
+/// `{"kind": "color", "color": …}`.
+private struct MindyPaint: Codable {
+    enum Kind: String, Codable {
+        case none, color, nodeColor, nodeColorTint
+    }
+
+    let kind: Kind
+    let color: MindyColor?
+
+    init(_ paint: ThemePaint) {
+        switch paint {
+        case .none: (kind, color) = (.none, nil)
+        case .color(let value): (kind, color) = (.color, MindyColor(value))
+        case .nodeColor: (kind, color) = (.nodeColor, nil)
+        case .nodeColorTint: (kind, color) = (.nodeColorTint, nil)
+        }
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try fields.decode(Kind.self, forKey: .kind)
+        color = kind == .color ? try fields.decode(MindyColor.self, forKey: .color) : nil
+    }
+
+    var paint: ThemePaint {
+        switch kind {
+        case .none: .none
+        case .color: .color(color!.color)
+        case .nodeColor: .nodeColor
+        case .nodeColorTint: .nodeColorTint
+        }
+    }
+}
+
+/// `{"kind": "contrasting"}`, `{"kind": "contrastingWithNodeColor"}` or
+/// `{"kind": "color", "color": …}`.
+private struct MindyText: Codable {
+    enum Kind: String, Codable {
+        case color, contrasting, contrastingWithNodeColor
+    }
+
+    let kind: Kind
+    let color: MindyColor?
+
+    init(_ text: ThemeText) {
+        switch text {
+        case .color(let value): (kind, color) = (.color, MindyColor(value))
+        case .contrasting: (kind, color) = (.contrasting, nil)
+        case .contrastingWithNodeColor: (kind, color) = (.contrastingWithNodeColor, nil)
+        }
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try fields.decode(Kind.self, forKey: .kind)
+        color = kind == .color ? try fields.decode(MindyColor.self, forKey: .color) : nil
+    }
+
+    var text: ThemeText {
+        switch kind {
+        case .color: .color(color!.color)
+        case .contrasting: .contrasting
+        case .contrastingWithNodeColor: .contrastingWithNodeColor
+        }
+    }
+}
+
+private struct MindyRelationshipStyle: Codable {
+    let color: MindyColor
+    let width: Double
+    let pattern: LinePattern
+    let sourceArrow: ArrowShape
+    let targetArrow: ArrowShape
+
+    init(_ style: RelationshipStyle) {
+        color = MindyColor(style.color)
+        width = style.width
+        pattern = style.pattern
+        sourceArrow = style.sourceArrow
+        targetArrow = style.targetArrow
+    }
+
+    var style: RelationshipStyle {
+        RelationshipStyle(color: color.color, width: width, pattern: pattern, sourceArrow: sourceArrow, targetArrow: targetArrow)
+    }
 }
 
 private struct MindyColor: Codable {
@@ -330,4 +593,54 @@ private struct MindyControlPoint: Codable {
             try fields.encode(angle, forKey: .angle)
         }
     }
+}
+
+public struct StyleLibraryReadError: Error, Equatable, Sendable {
+    public let message: String
+}
+
+extension StyleLibrary {
+    static let jsonVersion = 1
+
+    /// Themes and palettes are written as the .mindy format writes them. A library
+    /// without Mindy's own theme gets it back first.
+    public init(json data: Data) throws(StyleLibraryReadError) {
+        let file: LibraryFile
+        do {
+            file = try JSONDecoder().decode(LibraryFile.self, from: data)
+        } catch {
+            throw StyleLibraryReadError(message: "The style library can't be read: \(MindMap.reason(error))")
+        }
+        guard file.version <= Self.jsonVersion else {
+            throw StyleLibraryReadError(message: "The style library was saved by a newer Mindy.")
+        }
+        let themes = file.themes.map(\.theme)
+        let palettes = file.palettes.map(\.palette)
+        if let id = Self.firstRepeated(themes.map(\.id.value)) {
+            throw StyleLibraryReadError(message: "The style library has two themes with the id \(id).")
+        }
+        if let id = Self.firstRepeated(palettes.map(\.id.value)) {
+            throw StyleLibraryReadError(message: "The style library has two palettes with the id \(id).")
+        }
+        self.init(themes: themes.contains { $0.id == Theme.mindy.id } ? themes : [.mindy] + themes, palettes: palettes)
+    }
+
+    public func json() -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try! encoder.encode(LibraryFile(
+            version: Self.jsonVersion, themes: themes.map(MindyTheme.init), palettes: palettes.map(MindyPalette.init)
+        ))
+    }
+
+    private static func firstRepeated(_ ids: [String]) -> String? {
+        var seen: Set<String> = []
+        return ids.first { !seen.insert($0).inserted }
+    }
+}
+
+private struct LibraryFile: Codable {
+    let version: Int
+    let themes: [MindyTheme]
+    let palettes: [MindyPalette]
 }

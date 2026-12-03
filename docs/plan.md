@@ -562,8 +562,9 @@ a–e Mindy'nin yeni bölmesiyle yeniden sayıldı:
   - Arşivde 10 negatif `right-number` var, hepsi dengeli map'lerin merkez
     node'unda: 9'u `org.xmind.ui.map`'te, 1'i saat yönünde map'te. Dengesiz
     map'te negatif değer yok. Sayan script scratchpad'deydi.
-- Org-chart'ta node ile altındaki sıra arası `MindMap.horizontalGap`,
-  kardeşler arası `MindMap.verticalGap`.
+- Org-chart'ta node ile altındaki sıra arası `LevelStyle.gapToTargets`,
+  kardeşler arası `LevelStyle.gapBetweenTargets`. İkisi de node'un
+  kullandığı temadan ve node'un seviyesinden gelir (T10).
 
 #### Bilinen farklar
 
@@ -614,6 +615,164 @@ a–e Mindy'nin yeni bölmesiyle yeniden sayıldı:
   aynı renklerle görünüyor.
 - `EVAL test=kontrat: bir fixture'ın temasından hesaplanan renkler, testte elle
   yazılmış değerlere eşit`
+
+#### Yapılan (2026-12-03)
+
+- T6'nın "Karşılaştırmanın sonucu" listesinden 5., 6. ve 7. madde kapandı.
+  8. maddenin renk ve şekil kısmı kapandı. Serbest node'un büyüklüğüne
+  bakılmadı (aşağıda, "Bilinen farklar"). 9. maddenin aralık kısmı kapandı,
+  satır kırma kısmı kapanmadı.
+- Bir node'un ve link'in nasıl görüneceğini `looks()` hesaplar. Önce node'un
+  kendi stili, sonra kullandığı tema, en son XMind'ın sabit değerleri.
+- XMind teması `Theme(xmind:sheetStyle:)` ile okunuyor. Her sayfa kendi
+  temasını merkez node'una ve serbest node'larına veriyor. Temanın id'si
+  içeriğinin özetinden geliyor. Yani içeriği aynı temalar haritada tek kopya
+  kalıyor.
+- Özellik paneli (inspector) pencerenin sağında, macOS'un kendi inspector'ı.
+  - Haritanın teması ve arka planı.
+  - Seçili node'ların teması, node rengi, dolgusu, yazısı ve kenarı. Seçili
+    link'lerin rengi.
+  - Her renk için bir renk kutusu (`NSColorWell`) ve bir hex alanı. Hex,
+    Return'e basınca uygulanıyor, `#` olmadan da yazılabiliyor.
+  - Haritanın teması ve merkez node'un ya da serbest node'un teması
+    kütüphaneden seçilebiliyor. Harita seçilen temanın kopyasını alıyor.
+- Kütüphane `~/Library/Application Support/Mindy/Library.json`'da. UI
+  testleri `-MindyLibrary <yol>` argümanıyla başka bir dosya veriyor.
+  - Dosya yoksa kütüphanede sadece Mindy teması var. Kütüphane değişene kadar
+    dosya yazılmıyor.
+  - Paneldeki "Save to Library" haritanın temasını kütüphaneye kaydediyor,
+    "Remove from Library" kütüphaneden siliyor.
+  - Harita açılınca, kütüphanedeki kopyası haritanınkinden farklı olan
+    temalar için soru çıkıyor. Kütüphanede olmayan bir tema soru
+    çıkarmıyor.
+- Yukarıdakiler `MindyUITests/InspectorTests.swift`'te uçtan uca test
+  ediliyor. Panelin görünüşüne ve renk kutusunun renk panelini açtığına bir
+  ekran görüntüsüyle bakıldı.
+- Yazıldı ama hiçbir test ya da elle deneme bunları çalıştırmadı. Hepsi
+  doğrulanmadı:
+  - View menüsündeki "Show Inspector" ve başlığının panel açıkken
+    değişmesi.
+  - Renk panelinde sürükleyerek yapılan değişikliğin tek undo adımı olması.
+  - Reset'in node'a elle verilen rengi silmesi.
+  - Kütüphane sorusundaki güncellemenin tek undo adımı olması.
+  - Okunamayan bir kütüphane dosyasının üstüne yazılmaması.
+  - Her paletin renk panelinde bir renk listesi olarak görünmesi, ve listeyi
+    orada değiştirmenin paleti ve onu kullanan temaları değiştirmesi.
+  - Aynı adlı temaların ("XMind") seçim listesinde numaralanması.
+
+#### XMind'ın tema kuralları
+
+Kaynak, XMind.app 26.05'in `app.asar` dosyasındaki `renderer/1857.js`.
+
+- Tema bir değeri yazmamışsa ya da "inherited" yazmışsa, değer çizim
+  anında çözülüyor:
+  - Çizginin rengi ve kalınlığı, node'un yapı link'i aldığı node'dan
+    geliyor. Serbest node'unki sayfanın merkez node'undan.
+  - Kenarın rengi ve kalınlığı node'un kendi çizgisinden geliyor.
+  - Ana node'un dolgusu çizgisinin rengi. Alt node'un dolgusu, temada palet
+    varsa bu rengin 0,2 opaklıkla arka planın üstündeki hali, yoksa
+    çizgisinin rengi.
+  - Yazının rengi kontrast kuralından geliyor.
+- Yazılmamış dolgu ancak temada hem palet hem `colorThemeId` varsa böyle
+  çözülüyor, yoksa sabit değer kullanılıyor. Yazılmamış yazı rengi için
+  `colorThemeId` yetiyor.
+- Kontrast kuralı:
+  - Yazının arkasındaki renkle beyazın kontrastı 3'ten büyükse yazı beyaz.
+  - Değilse öteki aday deneniyor: siyah, ya da node renginin HSL açıklığı
+    0,2'ye çekilmiş hali. Kontrastı 3'ten büyükse yazı o renk.
+  - İkisi de olmazsa `#101010`.
+- Sabit değerler XMind'ın `V()` fonksiyonundan. Mindy'deki karşılığı
+  `XMindDefault`.
+
+#### Küçük resimle karşılaştırma
+
+Üç haritada XMind'ın küçük resmindeki renkler Mindy'nin çizimiyle
+karşılaştırıldı. d, T6'daki harita. f ve g arşivden iki harita daha:
+
+- f: teması `colorThemeId` taşıyan, paletli bir harita.
+- g: teması `colorThemeId` taşıyan, koyu arka planlı bir harita. Bir serbest
+  node'u var.
+
+Sonuç:
+
+- d: dolgular `#EBBAB5` ve `#F3EDCD`, alt node çizgisi `#558ED5`, tuttu.
+- f: ana node dolguları paletten geliyor, tuttu. Alt node dolgusu `#FED9D8`,
+  tuttu. Kırmızının üstünde beyaz, yeşilin üstünde siyah yazı, tuttu. Alt
+  node yazısı XMind'da `#620703`, Mindy'de `#630703`.
+- g: serbest node'un çizgisi merkez node'unkini (`#000229`) alıyor, tuttu.
+  Altındaki node'un dolgusu `#292931`, tuttu. Arka plan `#333333`, sayfanın
+  kendi stilinden geliyor, tuttu.
+
+Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
+
+#### Bilinen farklar
+
+- Alt node'un font boyutu. Tema yazmamışsa Mindy XMind'ın sabit değeri olan
+  14'ü kullanıyor. d'nin küçük resminde alt node yazıları Mindy'nin
+  çizimindekinin yaklaşık 0,84'ü genişlikte. Ana node'larda bu oran 1,03.
+  Yani XMind d'de alt node'ları yaklaşık 11–12 punto çizmiş. Sebebi
+  doğrulanmadı. d'nin metadata'sı boş, onu hangi XMind sürümünün yazdığı
+  bilinmiyor. Fontlar da farklı: XMind'da Open Sans, Mindy'de sistem fontu.
+- Satır kırma. XMind alt node'larda satırı daha erken kırıyor (T6, 9. madde).
+  Mindy'de değişmedi.
+- Node'a elle verilen çizgi kalınlığı XMind'da altındaki node'lara da
+  geçiyor. Mindy'de sadece o node'un verdiği link'lere uygulanıyor.
+- XMind yazı rengi adaylarını temanın `color-list`'inden de alabiliyor. Mindy
+  almıyor.
+- XMind'ın `bight` çizgisi Mindy'de eğri, `fold` çizgisi dirsek olarak
+  çiziliyor. Aynı değiller.
+- XMind'ın 3.–9. seviye ayarları okunmuyor (`docs/kararlar.md`).
+- d'deki serbest node: XMind onu merkez node kadar büyük çiziyor (T6, 8.
+  madde). Buna bakılmadı.
+
+#### Hız (2026-12-03)
+
+- Yerleşimin 16 ms kabul testi T10'un ilk halinde, tek başına koşulan üç
+  koşunun üçünde düştü. Bu koşuların çıktısından medyan okunmadı. Medyanı
+  okunan sonraki iki koşuda 19,4 ve 19,2 ms çıktı. O iki koşunun arasında
+  koşulan commit'teki (T9) kod geçti.
+- Ölçümü ve yerleşimi ayrı ayrı ölçen bir scratchpad testiyle iki kod yan
+  yana ölçüldü. Ölçüm 2,9 ms'den 6,4 ms'ye, yerleşim 9,8 ms'den 13,1 ms'ye
+  çıkmıştı.
+- Sebep `sample` ile alınan profilden ve parçaları ayrı ölçen bir
+  scratchpad testinden bulundu. Tema çözümü (`resolvedThemes`) her node için
+  bir dizi ve bir küme kuruyordu, 2,4 ms sürüyordu. Ölçüm de yerleşim de onu
+  ayrı ayrı çalıştırıyordu.
+- Profilde `Node`'un kopyalanması da görünüyor. `Node` 219 byte'tan 339
+  byte'a büyüdü. Bunun ne kadar süre tuttuğu ölçülmedi, buna dokunulmadı.
+- Düzeltmeler:
+  - Varsayılan temayı kullanan node'lar tema çözümünün sonucuna
+    yazılmıyor.
+  - Varsayılan temayı seçmiş node'lardan sadece, başka bir tema seçmiş
+    node'un ulaştığı node'ların üstünde olanlar izleniyor. Testi
+    `aNodeReachedFromANodeThatChoseTheMapsThemeAndOneThatChoseAnotherUsesTheMapsTheme`.
+  - Haritanın bütün temaları aynı aralıkları veriyorsa yerleşim, aynı yazı
+    stillerini veriyorsa ölçüm tema çözümünü atlıyor.
+- Düzeltmeden sonra aynı yükte (yük ortalaması ~48) yan yana: bugünkü kod
+  14,0–15,4 ms, commit'teki kod 12,9–13,5 ms. Kabul testi tek başına koşulan
+  üç koşunun üçünde geçti.
+- Yük ortalaması ~139 iken kabul testi 17,1–17,7 ms ile düştü. O sırada
+  başka süreçler makineyi kullanıyordu. Aynı yükte commit'teki kod 13,3–16,3
+  ms ölçüldü. Kalan fark ~1 ms ve çoğu ölçümde. Sebebi doğrulanmadı. Ölçüm
+  artık her node'un yazı stilini kullandığı temadan çıkarıyor.
+- Yük ortalaması 18–45'e inince kabul testi tek başına koşulan üç koşunun
+  üçünde geçti. Her koşunun yanında scratchpad testiyle: bugünkü kod
+  14,4–14,6 ms, commit'teki kod 12,6–13,0 ms.
+
+#### Mindy temasının görünüşü değişti
+
+- Ana node'lar dolgularını paletten alıyor.
+- Merkez node'dan çıkan link'ler merkez node'un ortasından çıkıyor.
+- Yazı rengi XMind'ın kontrast kuralından geliyor. Bu yüzden koyu palet
+  renklerinin üstünde yazı beyaz.
+
+#### Testler
+
+- `EVAL test=MindyCore/Tests/MindyCoreTests/XMindReaderTests.swift`, "XMind
+  themes" suite'i. Beklenen renkler testte elle yazılı. Fixture'ın temasından
+  ve yukarıdaki kurallardan elle türetildi.
+- Kabul testi `MindyUITests/InspectorTests.swift`,
+  `testAMapWhoseThemeIsNotInTheLibraryOpensInItsOwnCopysColors`.
 
 ### T11. İçe aktarmanın geri kalanı
 

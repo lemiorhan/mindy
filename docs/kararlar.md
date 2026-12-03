@@ -35,6 +35,12 @@ anlamlarıyla kullanılıyor.
   bozmaz.
 - Kütüphanede bir tema ya da palet değişirse, onu kullanan bir harita
   açılınca uygulama kopyanın güncellenip güncellenmeyeceğini soracak.
+- Renk akışına katılan renk, node'un rengi. Dolgudan ayrı bir renk
+  (2026-12-03). Node'un dolgusu, yazısı ve kenarlığı temanın kuralıyla bu
+  renkten türer, ama her biri elle de değiştirilebilir. Elle değiştirilen
+  dolgu, yazı ve kenarlık akmaz. XMind da böyle yapıyor.
+- Kurulu olmayan bir font istenince sistem fontu kullanılır. Yazı boyu,
+  kalınlık ve italik korunur (2026-12-03).
 
 ## Düzenleme
 
@@ -178,6 +184,8 @@ anlamlarıyla kullanılıyor.
   hesaplanacak. Tree sağ yerleşimi de, tablo yerleşimi de logic sağ olarak
   gelecek.
 - Negatif bir `right-number` dengeli map olarak okunur (2026-12-03).
+- XMind temasının 3. seviyeden 9. seviyeye kadar verdiği stiller okunmaz.
+  Bu seviyelerdeki node'lar alt node stilini alır (2026-12-03).
 - Yukarıdaki listede olmayan her şey atlanacak. Örnekleri: numaralandırma,
   tablo yerleşimi, lejant ve içi boş XMind eklentileri. İçe aktarma bitince
   neyin aktarılmadığı raporlanacak.

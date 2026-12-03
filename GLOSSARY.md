@@ -105,10 +105,19 @@ _Kullanma_: collapse, daraltma
 
 **Renk akışı**:
 Kendi rengi olmayan bir node'un, yapı link'i aldığı node'un rengini alması.
-Birden çok yapı link'i alan node renk almaz, temanın rengini kullanır. Kendi
-rengi olmayan bir yapı link'i ucundaki node'un rengini alır, ilişki link'i ise
-temanın rengini.
+Akan renk node rengidir. Merkez node'dan yapı link'i alan node rengini, temanın
+paleti varsa paletten sırasına göre alır. Tema bir seviyede akışı kapatabilir,
+o seviyedeki node temanın rengini kullanır. Birden çok yapı link'i alan node
+renk almaz, temanın rengini kullanır. Kendi rengi olmayan bir yapı link'i
+ucundaki node'un rengini alır, ilişki link'i ise temanın rengini.
 _Kullanma_: miras, inheritance
+
+**Node rengi**:
+Bir node'un ve aldığı yapı link'inin rengi. Dolgusundan, yazı renginden ve
+kenar renginden ayrıdır. Renk akışıyla akan budur. Tema dolguyu, yazıyı ya da
+kenarı node renginden türetebilir. Node'a elle verilen dolgu, yazı ya da kenar
+rengi akmaz.
+_Kullanma_: dal rengi, branch color
 
 **Tema**:
 Seviyeye göre varsayılan stillerin tamamı: renk, yazı tipi, şekil ve link

@@ -54,6 +54,10 @@ xcodegen generate
   `FileManager.default.temporaryDirectory` altına kopyalar. App sandbox'ta
   değil. Runner `/usr/bin/zip` ve `/usr/bin/unzip`'i çalıştırabiliyor.
   `EditingTests` .mindy dosyasını bunlarla yazıp okuyor.
+- App, stil kütüphanesini `~/Library/Application Support/Mindy/Library.json`'dan
+  okur. UI testleri app'i `-MindyLibrary <yol>` ile açar, böylece
+  kullanıcının kütüphanesi testi etkilemez. Kütüphaneyi değiştirmeyen testler
+  var olmayan bir dosya verir.
 - UI testlerinde yazı ve fare:
   - Bu Mac'te `typeText` her `i` harfini düşürüyor. Klavye düzeni
     Turkish-QWERTY-PC. Sebebin bu olduğu doğrulanmadı. Testte yazılan
@@ -122,6 +126,8 @@ yazıldıkları task'ta bu adı alır.
 | Katlamanın gizlediği node'lar | `hiddenNodes()` |
 | Renk akışı | `ColorFlow`, `colorFlow()` |
 | Renk akışında bir node'un ya da link'in rengi | `FlowColor` |
+| Node rengi | `Node.color` |
+| Node'ların ve link'lerin çizilecek görünüşü | `looks()`, `Looks`, `NodeLook`, `LinkLook` |
 | Tema | `Theme` |
 | Bir node'un kullandığı tema | `resolvedThemes()` |
 | Bir node'un kendi seçtiği tema | `Node.ownTheme` (`ThemeID`) |

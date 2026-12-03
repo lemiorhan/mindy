@@ -1,4 +1,11 @@
 {
+  "background" : {
+    "alpha" : 1,
+    "blue" : 0.9,
+    "green" : 0.96,
+    "red" : 0.95
+  },
+  "defaultTheme" : "ocean",
   "links" : [
     {
       "id" : 5,
@@ -52,7 +59,11 @@
           "blue" : 1,
           "green" : 0.5,
           "red" : 0
-        }
+        },
+        "pattern" : "dot",
+        "sourceArrow" : "dot",
+        "targetArrow" : "none",
+        "width" : 2
       },
       "target" : 8,
       "targetControlPoint" : {
@@ -102,15 +113,30 @@
       "title" : "Çiçek ğüşı İÖ"
     },
     {
+      "color" : {
+        "alpha" : 1,
+        "blue" : 0.3,
+        "green" : 0.6,
+        "red" : 0.1
+      },
       "id" : 4,
       "ownLayout" : "logicLeft",
       "style" : {
+        "alignment" : "right",
         "border" : {
           "alpha" : 0.75,
           "blue" : 0.125,
           "green" : 0.25,
           "red" : 0.5
-        }
+        },
+        "borderWidth" : 2,
+        "fontFamily" : "Avenir Next",
+        "fontSize" : 15,
+        "fontWeight" : 600,
+        "italic" : true,
+        "linkShape" : "elbow",
+        "linkWidth" : 2.5,
+        "shape" : "capsule"
       },
       "title" : "two\nlines"
     },
@@ -138,6 +164,210 @@
         "y" : 400
       },
       "title" : "Shared"
+    }
+  ],
+  "themes" : [
+    {
+      "background" : {
+        "alpha" : 1,
+        "blue" : 1,
+        "green" : 0.95,
+        "red" : 0.9
+      },
+      "center" : {
+        "alignment" : "center",
+        "border" : {
+          "kind" : "none"
+        },
+        "borderWidth" : 0,
+        "color" : {
+          "alpha" : 1,
+          "blue" : 0.4,
+          "green" : 0.2,
+          "red" : 0.05
+        },
+        "colorFlows" : false,
+        "fill" : {
+          "kind" : "nodeColor"
+        },
+        "font" : {
+          "italic" : false,
+          "size" : 24,
+          "weight" : 700
+        },
+        "gapBetweenTargets" : 35,
+        "gapToTargets" : 50,
+        "linkShape" : "curve",
+        "linkWidth" : 3,
+        "padding" : {
+          "height" : 12,
+          "width" : 20
+        },
+        "shape" : "ellipse",
+        "text" : {
+          "kind" : "contrasting"
+        }
+      },
+      "free" : {
+        "alignment" : "center",
+        "border" : {
+          "color" : {
+            "alpha" : 1,
+            "blue" : 0.3,
+            "green" : 0.4,
+            "red" : 0.5
+          },
+          "kind" : "color"
+        },
+        "borderWidth" : 1,
+        "color" : {
+          "alpha" : 1,
+          "blue" : 0.3,
+          "green" : 0.4,
+          "red" : 0.5
+        },
+        "colorFlows" : false,
+        "fill" : {
+          "color" : {
+            "alpha" : 1,
+            "blue" : 1,
+            "green" : 1,
+            "red" : 1
+          },
+          "kind" : "color"
+        },
+        "font" : {
+          "italic" : false,
+          "size" : 16,
+          "weight" : 400
+        },
+        "gapBetweenTargets" : 8,
+        "gapToTargets" : 26,
+        "linkShape" : "straight",
+        "linkWidth" : 1,
+        "padding" : {
+          "height" : 11,
+          "width" : 11
+        },
+        "shape" : "rect",
+        "text" : {
+          "color" : {
+            "alpha" : 1,
+            "blue" : 0,
+            "green" : 0,
+            "red" : 0
+          },
+          "kind" : "color"
+        }
+      },
+      "id" : "ocean",
+      "main" : {
+        "alignment" : "left",
+        "border" : {
+          "kind" : "nodeColor"
+        },
+        "borderWidth" : 1.5,
+        "color" : {
+          "alpha" : 1,
+          "blue" : 0.3,
+          "green" : 0.3,
+          "red" : 0.3
+        },
+        "colorFlows" : false,
+        "fill" : {
+          "kind" : "nodeColorTint"
+        },
+        "font" : {
+          "family" : "Avenir Next",
+          "italic" : false,
+          "size" : 18,
+          "weight" : 400
+        },
+        "gapBetweenTargets" : 6,
+        "gapToTargets" : 26,
+        "linkShape" : "elbow",
+        "linkWidth" : 2,
+        "padding" : {
+          "height" : 10,
+          "width" : 18
+        },
+        "shape" : "capsule",
+        "text" : {
+          "kind" : "contrastingWithNodeColor"
+        }
+      },
+      "name" : "Ocean",
+      "palette" : {
+        "colors" : [
+          {
+            "alpha" : 1,
+            "blue" : 0.8,
+            "green" : 0.4,
+            "red" : 0
+          },
+          {
+            "alpha" : 1,
+            "blue" : 0.6,
+            "green" : 0.6,
+            "red" : 0
+          }
+        ],
+        "id" : "waves",
+        "name" : "Waves"
+      },
+      "relationship" : {
+        "color" : {
+          "alpha" : 1,
+          "blue" : 0.5,
+          "green" : 0,
+          "red" : 0.5
+        },
+        "pattern" : "dash",
+        "sourceArrow" : "dot",
+        "targetArrow" : "triangle",
+        "width" : 2
+      },
+      "sub" : {
+        "alignment" : "left",
+        "border" : {
+          "kind" : "nodeColor"
+        },
+        "borderWidth" : 1,
+        "color" : {
+          "alpha" : 1,
+          "blue" : 0.3,
+          "green" : 0.3,
+          "red" : 0.3
+        },
+        "colorFlows" : true,
+        "fill" : {
+          "kind" : "none"
+        },
+        "font" : {
+          "italic" : true,
+          "size" : 14,
+          "weight" : 400
+        },
+        "gapBetweenTargets" : 8,
+        "gapToTargets" : 26,
+        "linkShape" : "roundedElbow",
+        "linkWidth" : 1,
+        "padding" : {
+          "height" : 6,
+          "width" : 6
+        },
+        "shape" : "underline",
+        "text" : {
+          "color" : {
+            "alpha" : 1,
+            "blue" : 0.1,
+            "green" : 0.1,
+            "red" : 0.1
+          },
+          "kind" : "color"
+        }
+      },
+      "taperedMainLinks" : true
     }
   ],
   "version" : 1

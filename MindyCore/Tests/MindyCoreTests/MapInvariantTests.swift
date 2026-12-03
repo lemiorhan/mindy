@@ -106,7 +106,7 @@ func randomEdit(_ map: inout MindMap, _ rng: inout SplitMix64, _ events: inout E
         map.reorder(link.target, under: link.source, to: rng.below(order.count))
         events.reorders += 1
     case 20:
-        try map.setOwnTheme(rng.below(3) == 0 ? nil : ThemeID("t\(rng.below(3))"), of: node)
+        try map.setOwnTheme(rng.below(3) == 0 ? nil : flowThemes[rng.below(3)], of: node)
     default:
         if rng.below(2) == 0 {
             try map.setCenterTitle("title \(rng.below(5))", of: node)
@@ -174,7 +174,37 @@ func brokenInvariants(_ map: MindMap) -> [String] {
             broken.append("node \(id.value) receives a structural link but has its own theme")
         }
     }
+    let used = Set(map.nodes.values.compactMap(\.ownTheme)).union([map.defaultTheme])
+    if Set(map.themes.keys) != used {
+        broken.append("the map carries themes \(map.themes.keys.map(\.value).sorted()) but uses \(used.map(\.value).sorted())")
+    }
     return broken
+}
+
+/// Themes that differ in what the color flow reads: whether they have a palette, and
+/// whether sub nodes take their source's color. One also has other gaps at every level.
+let flowThemes = [
+    flowTheme("plain", palette: nil, subColorFlows: true),
+    flowTheme("two colors", palette: Palette(id: PaletteID("two"), name: "Two", colors: [
+        RGBAColor(red: 1, green: 0, blue: 0), RGBAColor(red: 0, green: 0, blue: 1),
+    ]), subColorFlows: false, gaps: [.center: (50, 35), .main: (26, 6), .sub: (20, 3), .free: (40, 16)]),
+    flowTheme("mindy palette", palette: Theme.mindy.palette, subColorFlows: true),
+]
+
+func flowTheme(
+    _ id: String, palette: Palette?, subColorFlows: Bool, gaps: [Level: (toTargets: Double, betweenTargets: Double)] = [:]
+) -> Theme {
+    var theme = Theme(
+        id: ThemeID(id), name: id, background: Theme.mindy.background, palette: palette, center: Theme.mindy.center,
+        main: Theme.mindy.main, sub: Theme.mindy.sub, free: Theme.mindy.free, relationship: Theme.mindy.relationship,
+        taperedMainLinks: false
+    )
+    theme.sub.colorFlows = subColorFlows
+    for (level, gap) in gaps {
+        theme[level].gapToTargets = gap.toTargets
+        theme[level].gapBetweenTargets = gap.betweenTargets
+    }
+    return theme
 }
 
 @Test func randomEditsKeepTheMapInvariants() {
@@ -272,12 +302,15 @@ private struct DerivedEvents {
     var sharedNodesChecked = 0
     var paletteNodesChecked = 0
     var nodesWithAChosenTheme = 0
+    var nodesWhoseThemeStopsTheFlow = 0
+    var mainNodesWithoutAPalette = 0
 }
 
 private func brokenDerivedRules(_ map: MindMap, _ events: inout DerivedEvents) -> [String] {
     var broken: [String] = []
     let flow = map.colorFlow()
     let themes = map.resolvedThemes()
+    let levels = map.levels()
     events.nodesWithAChosenTheme += themes.count
     if Set(map.levels().keys) != Set(map.nodes.keys) {
         broken.append("levels do not cover every node")
@@ -290,11 +323,25 @@ private func brokenDerivedRules(_ map: MindMap, _ events: inout DerivedEvents) -
     }
     for (id, node) in map.nodes {
         let sources = map.structuralSources(of: id)
+        let theme = map.themes[themes[id] ?? map.defaultTheme]!
+        let level = levels[id]!
         if sources.count > 1 {
             events.sharedNodesChecked += 1
-            let expected: FlowColor = node.style.fill.map { .own($0) } ?? .theme
+            let expected: FlowColor = node.color.map { .own($0) } ?? .theme(level)
             if flow.nodes[id] != expected {
                 broken.append("node \(id.value) receives several structural links but has \(String(describing: flow.nodes[id]))")
+            }
+        }
+        if sources.count == 1, node.color == nil, level == .sub, !theme.sub.colorFlows {
+            events.nodesWhoseThemeStopsTheFlow += 1
+            if flow.nodes[id] != .theme(.sub) {
+                broken.append("node \(id.value) has \(String(describing: flow.nodes[id])) though its theme's sub nodes take no color from their source")
+            }
+        }
+        if level == .main, node.color == nil, sources.count == 1, theme.palette == nil {
+            events.mainNodesWithoutAPalette += 1
+            if flow.nodes[id] != .theme(.main) {
+                broken.append("main node \(id.value) has \(String(describing: flow.nodes[id])) though its theme has no palette")
             }
         }
         if case .palette = flow.nodes[id] {
@@ -329,7 +376,8 @@ private func brokenDerivedRules(_ map: MindMap, _ events: inout DerivedEvents) -
     return broken
 }
 
-/// Fills come from a second generator, so the edits are the same as in the test above.
+/// Node colors and the map's theme come from a second generator, so the edits are the
+/// same as in the test above.
 @Test func randomEditsKeepTheDerivedRulesWhenOnlyOneNodeIsFolded() {
     var events = Events()
     var derived = DerivedEvents()
@@ -340,7 +388,10 @@ private func brokenDerivedRules(_ map: MindMap, _ events: inout DerivedEvents) -
         for step in 0..<150 {
             try? randomEdit(&map, &rng, &events)
             if paint.below(4) == 0, let id = paint.pick(map.nodes.keys.sorted { $0.value < $1.value }) {
-                map.setStyle(NodeStyle(fill: paint.below(2) == 0 ? nil : RGBAColor(red: 1, green: 0, blue: 0)), of: id)
+                map.setColor(paint.below(2) == 0 ? nil : RGBAColor(red: 1, green: 0, blue: 0), of: id)
+            }
+            if paint.below(10) == 0 {
+                map.setDefaultTheme(paint.pick(flowThemes + [.mindy])!)
             }
             guard step % 5 == 4 else { continue }
             let broken = brokenDerivedRules(map, &derived)
@@ -355,4 +406,6 @@ private func brokenDerivedRules(_ map: MindMap, _ events: inout DerivedEvents) -
     #expect(derived.sharedNodesChecked > 0)
     #expect(derived.paletteNodesChecked > 0)
     #expect(derived.nodesWithAChosenTheme > 0)
+    #expect(derived.nodesWhoseThemeStopsTheFlow > 0)
+    #expect(derived.mainNodesWithoutAPalette > 0)
 }

@@ -227,7 +227,7 @@ struct EditingRulesTests {
         let center = map.addFreeNode(at: CGPoint(x: 100, y: 100))
         map.markCenter(center, places: [:])
         try map.setCenterTitle("Sheet 1", of: center)
-        try map.setOwnTheme(ThemeID("dark"), of: center)
+        try map.setOwnTheme(flowTheme("dark", palette: nil, subColorFlows: true), of: center)
         let other = map.addFreeNode(at: .zero)
         let link = try map.drawLink(from: other, to: center)
         try map.setStructural(true, link: link, places: [:])
@@ -254,7 +254,7 @@ struct EditingRulesTests {
         let center = map.addFreeNode(at: CGPoint(x: 100, y: 100))
         map.markCenter(center, places: [:])
         try map.setCenterTitle("Sheet 1", of: center)
-        try map.setOwnTheme(ThemeID("dark"), of: center)
+        try map.setOwnTheme(flowTheme("dark", palette: nil, subColorFlows: true), of: center)
         map.unmarkCenter(center)
         let node = try #require(map.nodes[center])
         #expect(!node.isCenter)
@@ -266,7 +266,7 @@ struct EditingRulesTests {
     @Test func unmarkingAFreeNodeThatIsNotACenterKeepsItsOwnTheme() throws {
         var map = MindMap()
         let free = map.addFreeNode(at: .zero)
-        try map.setOwnTheme(ThemeID("dark"), of: free)
+        try map.setOwnTheme(flowTheme("dark", palette: nil, subColorFlows: true), of: free)
         map.unmarkCenter(free)
         #expect(map.nodes[free]?.ownTheme == ThemeID("dark"))
     }
@@ -275,7 +275,7 @@ struct EditingRulesTests {
         var map = MindMap()
         let center = map.addFreeNode(at: .zero)
         let free = map.addFreeNode(at: CGPoint(x: 300, y: 300))
-        try map.setOwnTheme(ThemeID("dark"), of: free)
+        try map.setOwnTheme(flowTheme("dark", palette: nil, subColorFlows: true), of: free)
         let link = try map.drawLink(from: center, to: free)
         try map.setStructural(true, link: link, places: [:])
         #expect(map.nodes[free]?.ownTheme == nil)
@@ -406,7 +406,7 @@ struct EditingRulesTests {
         let a = map.tab(from: center)
         let before = map
         #expect(throws: EditRejection.ownThemeNeedsCenterOrFreeNode) {
-            try map.setOwnTheme(ThemeID("dark"), of: a)
+            try map.setOwnTheme(flowTheme("dark", palette: nil, subColorFlows: true), of: a)
         }
         #expect(map == before)
     }

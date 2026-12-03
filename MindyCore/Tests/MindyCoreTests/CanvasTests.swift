@@ -21,7 +21,7 @@ private func relationship(to place: CGPoint, _ source: ControlPoint?, _ target: 
 
 /// Every node is 100 by 40.
 private func canvas(_ map: MindMap, centerTitleSizes: [NodeID: CGSize] = [:]) -> Canvas {
-    Canvas(map: map, levels: map.levels(), sizes: map.nodes.mapValues { _ in nodeSize }, centerTitleSizes: centerTitleSizes)
+    Canvas(map: map, sizes: map.nodes.mapValues { _ in nodeSize }, centerTitleSizes: centerTitleSizes)
 }
 
 private func onlyRelationship(_ canvas: Canvas) throws -> (curve: Curve, arrowhead: Arrowhead) {
@@ -67,11 +67,56 @@ struct CanvasTests {
             left: CGRect(x: -350, y: 80, width: 100, height: 40),
         ])
         #expect(canvas.structuralLinks == [
-            try linkTo(right): Curve(start: CGPoint(x: 50, y: 0), control1: CGPoint(x: 150, y: 0), control2: CGPoint(x: 150, y: 100), end: CGPoint(x: 250, y: 100)),
-            try linkTo(left): Curve(start: CGPoint(x: -50, y: 0), control1: CGPoint(x: -150, y: 0), control2: CGPoint(x: -150, y: 100), end: CGPoint(x: -250, y: 100)),
+            try linkTo(right): Curve(start: CGPoint(x: 0, y: 0), control1: CGPoint(x: 150, y: 0), control2: CGPoint(x: 150, y: 100), end: CGPoint(x: 250, y: 100)),
+            try linkTo(left): Curve(start: CGPoint(x: 0, y: 0), control1: CGPoint(x: -150, y: 0), control2: CGPoint(x: -150, y: 100), end: CGPoint(x: -250, y: 100)),
         ])
         #expect(canvas.relationshipLinks.isEmpty)
         #expect(canvas.arrowheads.isEmpty)
+    }
+
+    /// Points on a link from (0, 0) to (100, 100) whose control points turn it at x 50:
+    /// on its first leg (25, 0), the corner (50, 0), its middle (50, 50) and the
+    /// diagonal (25, 25).
+    @Test(arguments: [
+        (LinkShape.curve, [false, false, true, false]),
+        (.straight, [false, false, true, true]),
+        (.elbow, [true, true, true, false]),
+        (.roundedElbow, [true, false, true, false]),
+    ])
+    func eachLinkShapeRunsThroughItsOwnPoints(shape: LinkShape, onLine: [Bool]) {
+        let curve = Curve(
+            start: .zero, control1: CGPoint(x: 50, y: 0), control2: CGPoint(x: 50, y: 100), end: CGPoint(x: 100, y: 100), shape: shape
+        )
+        let line = curve.path.copy(strokingWithWidth: 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+        let points = [CGPoint(x: 25, y: 0), CGPoint(x: 50, y: 0), CGPoint(x: 50, y: 50), CGPoint(x: 25, y: 25)]
+        #expect(points.map { line.contains($0) } == onLine)
+    }
+
+    @Test func aTaperedLinkNarrowsFromItsWidthAtTheStartToAPointAtTheEnd() {
+        let curve = Curve(start: .zero, control1: CGPoint(x: 50, y: 0), control2: CGPoint(x: 50, y: 0), end: CGPoint(x: 100, y: 0))
+        let path = curve.taperedPath(width: 6)
+        #expect(path.contains(CGPoint(x: 1, y: 2.5)))
+        #expect(path.contains(CGPoint(x: 1, y: -2.5)))
+        #expect(!path.contains(CGPoint(x: 1, y: 3.5)))
+        #expect(!path.contains(CGPoint(x: 99, y: 1)))
+    }
+
+    /// The free node's box is (-50, -20, 100, 40) and the pinned one's (250, 80, 100, 40).
+    @Test func aLinkLeavesAndMeetsAnUnderlinedNodeAtItsUnderline() throws {
+        var map = MindMap()
+        let free = map.addFreeNode(at: .zero)
+        let pinned = map.tab(from: free)
+        map.pin(pinned, at: CGPoint(x: 300, y: 100))
+        let link = try #require(map.links.first { $0.isStructural }).id
+        let boxed = try #require(canvas(map).structuralLinks[link])
+        for id in [free, pinned] {
+            var style = map.nodes[id]!.style
+            style.shape = .underline
+            map.setStyle(style, of: id)
+        }
+        let underlined = try #require(canvas(map).structuralLinks[link])
+        #expect([boxed.start, boxed.end] == [CGPoint(x: 50, y: 0), CGPoint(x: 250, y: 100)])
+        #expect([underlined.start, underlined.end] == [CGPoint(x: 50, y: 20), CGPoint(x: 250, y: 120)])
     }
 
     /// The source's box ends at y 20, and the org-chart starts the row 32 lower. The
@@ -159,7 +204,7 @@ struct CanvasTests {
         try! map.setCenterTitle("Plan", of: center)
         let canvas = canvas(map, centerTitleSizes: [center: CGSize(width: 300, height: 18)])
         #expect(canvas.bounds == CGRect(x: -150, y: -100, width: 850, height: 120))
-        #expect(Canvas(map: MindMap(), levels: [:], sizes: [:], centerTitleSizes: [:]).bounds.isNull)
+        #expect(Canvas(map: MindMap(), sizes: [:], centerTitleSizes: [:]).bounds.isNull)
     }
 
     @Test func everyFixtureShowsEveryNodeAndRelationshipItHas() throws {
@@ -251,12 +296,35 @@ struct CanvasLayerTests {
         #expect(besideTitle.allSatisfy { $0 == 0 })
     }
 
-    @Test func structuralLinksAreOneSolidStrokeUnderTheNodes() {
+    /// The link leaves the center from the middle of its box, which hides the start.
+    @Test func aStructuralLinkIsASolidStrokeInItsTargetsColorUnderTheNodes() throws {
         let (map, _, _, _) = layered()
         let layer = CanvasLayer(canvas: canvas(map))
-        #expect(layer.structuralLinkLayer.path?.boundingBox == CGRect(x: 50, y: 0, width: 200, height: 100))
-        #expect(layer.structuralLinkLayer.lineDashPattern == nil)
-        #expect(layer.sublayers?.first == layer.structuralLinkLayer)
+        try #require(layer.structuralLinkLayers.count == 1)
+        let links = layer.structuralLinkLayers[0]
+        #expect(links.path?.boundingBox == CGRect(x: 0, y: 0, width: 250, height: 100))
+        #expect(links.lineDashPattern == nil)
+        #expect(links.strokeColor == CGColor(srgbRed: 0.89, green: 0.34, blue: 0.3, alpha: 1))
+        #expect(layer.sublayers?.first == links)
+    }
+
+    /// Mindy's links are 1.5 wide, so a tapered one starts 4.5 wide.
+    @Test func aTaperedLinkIsFilledInItsTargetsColor() throws {
+        var map = MindMap()
+        let center = map.addFreeNode(at: .zero)
+        map.markCenter(center, places: [:])
+        _ = map.tab(from: center)
+        var theme = Theme.mindy
+        theme.taperedMainLinks = true
+        map.updateTheme(theme)
+        let canvas = canvas(map)
+        let layer = CanvasLayer(canvas: canvas)
+        try #require(layer.structuralLinkLayers.count == 1)
+        let links = layer.structuralLinkLayers[0]
+        let curve = try #require(canvas.structuralLinks.values.first)
+        #expect(links.path == curve.taperedPath(width: 4.5))
+        #expect(links.strokeColor == nil)
+        #expect(links.fillColor == CGColor(srgbRed: 0.89, green: 0.34, blue: 0.3, alpha: 1))
     }
 
     @Test func aRelationshipLinkIsADashedLineEndingInAnArrowheadOverTheNodes() throws {
@@ -278,6 +346,22 @@ struct CanvasLayerTests {
         let headIndex = try #require(sublayers.firstIndex(of: head))
         #expect(lineIndex > topNode)
         #expect(headIndex > topNode)
+    }
+
+    /// Dots on a line 2 wide are 5 apart, and a dot at an end is a disc on the end's tip.
+    @Test func aDottedRelationshipWithADotAtEachEndIsDrawnSo() throws {
+        var (map, _, _, _) = layered()
+        let link = try #require(map.links.first { !$0.isStructural }).id
+        map.setStyle(LinkStyle(width: 2, pattern: .dot, sourceArrow: .dot, targetArrow: .dot), ofLink: link)
+        let canvas = canvas(map)
+        let layer = CanvasLayer(canvas: canvas)
+        let (line, ends) = try #require(layer.relationshipLayers[link])
+        #expect(line.lineDashPattern == [0, 5])
+        #expect(line.lineCap == .round)
+        let sourceTip = try #require(canvas.sourceArrowheads[link]).tip
+        let targetTip = try #require(canvas.arrowheads[link]).tip
+        #expect(ends.path?.contains(sourceTip) == true)
+        #expect(ends.path?.contains(targetTip) == true)
     }
 
     @Test func selectionOutlinesEachSelectedNodeOnTopOfEverythingButTheGuide() {
@@ -334,7 +418,8 @@ struct NodeTextTests {
         var measurer = NodeMeasurer()
         var wrapped = 0
         var withNewlines = 0
-        let styles: [NodeMeasurer.TextStyle] = [.node(.center), .node(.main), .node(.sub), .node(.free), .centerTitle]
+        let courier = NodeMeasurer.TextStyle(font: TextFont(family: "Courier", size: 15), alignment: .left, padding: CGSize(width: 3, height: 2))
+        let styles = [mindyText(.center), mindyText(.main), mindyText(.sub), mindyText(.free), .centerTitle, courier]
         for _ in 0..<300 {
             let words = (0..<rng.below(40)).map { _ in String(repeating: "mw", count: 1 + rng.below(6)) + (rng.below(12) == 0 ? "\n" : " ") }
             let title = words.joined()
@@ -343,7 +428,8 @@ struct NodeTextTests {
             let oracle = CTFramesetterCreateFrame(
                 CTFramesetterCreateWithAttributedString(NSAttributedString(
                     string: title.isEmpty ? " " : title,
-                    attributes: [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateUIFontForLanguage(.system, style.fontSize, nil)!]
+                    attributes: [NSAttributedString.Key(kCTFontAttributeName as String): style.font.family.map { CTFontCreateWithName($0 as CFString, style.font.size, nil) }
+                        ?? CTFontCreateUIFontForLanguage(.system, style.font.size, nil)!]
                 )),
                 CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: NodeMeasurer.maxTextWidth, height: 100_000), transform: nil), nil
             )

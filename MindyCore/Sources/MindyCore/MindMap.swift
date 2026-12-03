@@ -9,10 +9,10 @@ public struct LinkID: Hashable, Sendable {
 }
 
 public struct ThemeID: Hashable, Sendable {
-    public let name: String
+    public let value: String
 
-    public init(_ name: String) {
-        self.name = name
+    public init(_ value: String) {
+        self.value = value
     }
 }
 
@@ -30,23 +30,59 @@ public struct RGBAColor: Hashable, Sendable {
     }
 }
 
+/// What a node chose instead of its theme. None of it flows to other nodes.
 public struct NodeStyle: Hashable, Sendable {
     public var fill: RGBAColor?
     public var text: RGBAColor?
     public var border: RGBAColor?
+    public var borderWidth: Double?
+    public var shape: NodeShape?
+    public var fontFamily: String?
+    public var fontSize: Double?
+    public var fontWeight: Int?
+    public var italic: Bool?
+    public var alignment: TextAlignment?
+    /// For the structural links that leave the node.
+    public var linkShape: LinkShape?
+    public var linkWidth: Double?
 
-    public init(fill: RGBAColor? = nil, text: RGBAColor? = nil, border: RGBAColor? = nil) {
+    public init(
+        fill: RGBAColor? = nil, text: RGBAColor? = nil, border: RGBAColor? = nil, borderWidth: Double? = nil,
+        shape: NodeShape? = nil, fontFamily: String? = nil, fontSize: Double? = nil, fontWeight: Int? = nil,
+        italic: Bool? = nil, alignment: TextAlignment? = nil, linkShape: LinkShape? = nil, linkWidth: Double? = nil
+    ) {
         self.fill = fill
         self.text = text
         self.border = border
+        self.borderWidth = borderWidth
+        self.shape = shape
+        self.fontFamily = fontFamily
+        self.fontSize = fontSize
+        self.fontWeight = fontWeight
+        self.italic = italic
+        self.alignment = alignment
+        self.linkShape = linkShape
+        self.linkWidth = linkWidth
     }
 }
 
 public struct LinkStyle: Hashable, Sendable {
     public var color: RGBAColor?
+    /// Width, pattern and arrows are drawn only on relationship links.
+    public var width: Double?
+    public var pattern: LinePattern?
+    public var sourceArrow: ArrowShape?
+    public var targetArrow: ArrowShape?
 
-    public init(color: RGBAColor? = nil) {
+    public init(
+        color: RGBAColor? = nil, width: Double? = nil, pattern: LinePattern? = nil, sourceArrow: ArrowShape? = nil,
+        targetArrow: ArrowShape? = nil
+    ) {
         self.color = color
+        self.width = width
+        self.pattern = pattern
+        self.sourceArrow = sourceArrow
+        self.targetArrow = targetArrow
     }
 }
 
@@ -68,6 +104,8 @@ public enum MapBalance: Equatable, Sendable {
 public struct Node: Equatable, Sendable {
     public let id: NodeID
     public internal(set) var title = ""
+    /// The color that flows to the node's targets and to the links it receives.
+    public internal(set) var color: RGBAColor?
     public internal(set) var style = NodeStyle()
     public internal(set) var position: CGPoint?
     public internal(set) var isCenter = false
@@ -113,6 +151,11 @@ public struct MindMap: Equatable, Sendable {
     public internal(set) var nodes: [NodeID: Node] = [:]
     /// A node's structural targets are ordered by the position of their links in this array.
     public internal(set) var links: [Link] = []
+    /// Every theme the map's nodes use, so the map draws the same without the library.
+    public internal(set) var themes: [ThemeID: Theme] = [Theme.mindy.id: .mindy]
+    public internal(set) var defaultTheme = Theme.mindy.id
+    /// Chosen by hand instead of the default theme's background.
+    public internal(set) var background: RGBAColor?
     private var lastID = 0
 
     public init() {}

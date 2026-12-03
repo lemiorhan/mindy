@@ -202,6 +202,8 @@ func brokenLayoutRules(_ map: MindMap, sizes: [NodeID: CGSize], _ events: inout 
     }
     broken += overlapsInsideATree(map, sizes: sizes, places: places)
 
+    let themes = map.resolvedThemes()
+    let levels = map.levels()
     var oracle = LayoutOracle(map: map, places: places)
     for id in visible {
         let expected = oracle.layout(of: id).layout
@@ -229,8 +231,9 @@ func brokenLayoutRules(_ map: MindMap, sizes: [NodeID: CGSize], _ events: inout 
             switch balance {
             case .balanced:
                 let heights = children.map { branchHeight(of: $0, map, sizes: sizes, places: places) }
-                rightCount = xmindRightCount(heights: heights, gap: MindMap.verticalGap)
-                if rightCount != xmindRightCount(heights: heights, gap: MindMap.verticalGap, tieGoesRight: false) {
+                let gap = map.themes[themes[parent] ?? map.defaultTheme]![levels[parent]!].gapBetweenTargets
+                rightCount = xmindRightCount(heights: heights, gap: gap)
+                if rightCount != xmindRightCount(heights: heights, gap: gap, tieGoesRight: false) {
                     events.balancedMapsSplitByATie += 1
                 }
                 if rightCount != (children.count + 1) / 2 { events.balancedMapsNotSplitInHalf += 1 }
@@ -299,6 +302,26 @@ func brokenLayoutRules(_ map: MindMap, sizes: [NodeID: CGSize], _ events: inout 
 
 @Suite("Layout")
 struct LayoutTests {
+    /// The free node's theme puts 40 between it and its targets and 16 between them; its
+    /// sub nodes put 20 and 3. With Mindy's own 32 and 10 every place would differ.
+    @Test func eachNodeLaysItsTargetsOutWithTheGapsOfItsThemeAndLevel() throws {
+        var map = MindMap()
+        let free = map.addFreeNode(at: .zero)
+        let a = map.tab(from: free)
+        let b = map.tab(from: free)
+        let x = map.tab(from: a)
+        let y = map.tab(from: a)
+        try map.setOwnTheme(flowThemes[1], of: free)
+        let places = map.places(sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) })
+        #expect(places == [
+            free: .zero,
+            a: CGPoint(x: 140, y: -28),
+            b: CGPoint(x: 140, y: 49.5),
+            x: CGPoint(x: 260, y: -49.5),
+            y: CGPoint(x: 260, y: -6.5),
+        ])
+    }
+
     /// Layouts are set straight on the node, so a node below a root gets the map too,
     /// which the command turns down.
     @Test func randomMapsAreLaidOutWithoutOverlapsAndEachBranchKeepsItsSideAndOrder() {
@@ -556,37 +579,43 @@ struct LayoutTests {
     }
 }
 
+/// How the Mindy theme sets the text of a node of `level`.
+func mindyText(_ level: Level) -> NodeMeasurer.TextStyle {
+    let style = Theme.mindy[level]
+    return NodeMeasurer.TextStyle(font: style.font, alignment: style.alignment, padding: style.padding)
+}
+
 @Suite("Node measurer")
 struct NodeMeasurerTests {
     @Test func aLongerTitleIsWider() {
         var measurer = NodeMeasurer()
-        #expect(measurer.size(of: "Risk", level: .main).width < measurer.size(of: "Risk review board", level: .main).width)
+        #expect(measurer.size(of: "Risk", style: mindyText(.main)).width < measurer.size(of: "Risk review board", style: mindyText(.main)).width)
     }
 
     @Test func aTitleTooWideForOneLineWrapsOntoSeveralLines() {
         var measurer = NodeMeasurer()
-        let word = measurer.size(of: "word", level: .sub)
-        let long = measurer.size(of: Array(repeating: "word", count: 60).joined(separator: " "), level: .sub)
+        let word = measurer.size(of: "word", style: mindyText(.sub))
+        let long = measurer.size(of: Array(repeating: "word", count: 60).joined(separator: " "), style: mindyText(.sub))
         #expect(long.width < 2 * NodeMeasurer.maxTextWidth)
         #expect(long.height > 2 * word.height)
     }
 
     @Test func aLineBreakMakesATitleTaller() {
         var measurer = NodeMeasurer()
-        #expect(measurer.size(of: "Line one\nLine two", level: .main).height > measurer.size(of: "Line one", level: .main).height)
+        #expect(measurer.size(of: "Line one\nLine two", style: mindyText(.main)).height > measurer.size(of: "Line one", style: mindyText(.main)).height)
     }
 
     @Test func anUntitledNodeIsAsTallAsATitledOne() {
         var measurer = NodeMeasurer()
-        let untitled = measurer.size(of: "", level: .main)
+        let untitled = measurer.size(of: "", style: mindyText(.main))
         #expect(untitled.width > 0)
-        #expect(untitled.height == measurer.size(of: "x", level: .main).height)
+        #expect(untitled.height == measurer.size(of: "x", style: mindyText(.main)).height)
     }
 
     @Test func aCenterIsLargerThanASubNodeWithTheSameTitle() {
         var measurer = NodeMeasurer()
-        let center = measurer.size(of: "Risk", level: .center)
-        let sub = measurer.size(of: "Risk", level: .sub)
+        let center = measurer.size(of: "Risk", style: mindyText(.center))
+        let sub = measurer.size(of: "Risk", style: mindyText(.sub))
         #expect(center.width > sub.width && center.height > sub.height)
     }
 

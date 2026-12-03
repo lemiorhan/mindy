@@ -566,3 +566,211 @@ struct XMindArchiveContractTests {
         #expect(layoutEvents.balancedMapsNotSplitInHalf > 0)
     }
 }
+
+private func hex(_ text: String) -> RGBAColor {
+    RGBAColor(hex: text)!
+}
+
+private func structuralLink(from source: NodeID, to target: NodeID, in map: MindMap) throws -> LinkID {
+    try #require(map.links.first { $0.isStructural && $0.source == source && $0.target == target }).id
+}
+
+/// A sheet in one of XMind's color themes, with its colors and widths: a navy center,
+/// a palette of four, and fills, text and lines left to XMind.
+private func colorThemeSheet(
+    id: String, palette: String = "#F9423A #F6A04D #F3D321 #00BC7B", topics: String, relationships: String = "[]",
+    style: String = "null"
+) -> String {
+    """
+    {"id": "\(id)", "title": "\(id)", "rootTopic": \(topics), "relationships": \(relationships), "style": \(style),
+     "theme": {"colorThemeId": "smart",
+       "centralTopic": {"properties": {"svg:fill": "#000229", "fo:color": "inherited", "line-color": "#000229",
+                                       "line-width": "3pt", "border-line-color": "inherited", "border-line-width": "0pt"}},
+       "mainTopic": {"properties": {"svg:fill": "inherited", "fo:color": "inherited", "line-color": "inherited",
+                                    "line-width": "2pt", "border-line-color": "inherited", "border-line-width": "0pt"}},
+       "subTopic": {"properties": {"svg:fill": "inherited", "fo:color": "inherited", "line-color": "inherited",
+                                   "border-line-color": "inherited", "border-line-width": "0pt",
+                                   "shape-class": "org.xmind.topicShape.roundedRect"}},
+       "floatingTopic": {"properties": {"svg:fill": "#EEEBEE", "fo:color": "inherited", "line-color": "inherited",
+                                        "line-width": "2pt", "border-line-width": "0pt"}},
+       "map": {"properties": {"svg:fill": "#ffffff", "multi-line-colors": "\(palette)"}}}}
+    """
+}
+
+@Suite("XMind themes")
+struct XMindThemeTests {
+    /// The expected looks are read off the fixture's JSON by hand: a node's own style
+    /// first, then its sheet's theme, then XMind's fallbacks. The thumbnail XMind drew
+    /// for the original map shows the center's fill #EBBAB5, the main node's #F3EDCD and
+    /// the sub nodes' underline #558ED5.
+    @Test func aNodeLooksAsItsOwnStyleThenItsSheetsThemeThenXMindsFallbacksSay() throws {
+        let map = try MindMap(xmind: Data(contentsOf: fixtures().appendingPathComponent("fixture-01.xmind")))
+        let looks = map.looks()
+        func text(_ size: Double, _ alignment: TextAlignment, _ padding: CGSize) -> NodeMeasurer.TextStyle {
+            NodeMeasurer.TextStyle(font: TextFont(family: "Open Sans", size: size), alignment: alignment, padding: padding)
+        }
+        let center = try node("Omqpbt\nNfiaijqci\nHrvh", in: map)
+        let main = try node("sr Wdldianiwfq", in: map)
+        let otherMain = try node("Zzdq Tklyvnar", in: map)
+        let subWithItsOwnLine = try node("Kdfcvyb xutnredm", in: map)
+        let subWithTheThemesLine = try node("y qfelg pjgbosx", in: map)
+        let free = try node("Jvguu\nNdtPu pw \nByj Ggflxsf", in: map)
+
+        #expect(looks.nodes[center] == NodeLook(
+            color: hex("#000000"), fill: hex("#EBBAB5"), text: hex("#000000"), border: hex("#463556"), borderWidth: 4,
+            shape: .roundedRect, textStyle: text(24, .center, CGSize(width: 29, height: 15))
+        ))
+        #expect(looks.nodes[main] == NodeLook(
+            color: hex("#000000"), fill: hex("#F3EDCD"), text: hex("#000000"), border: hex("#E98279"), borderWidth: 2,
+            shape: .roundedRect, textStyle: text(16, .left, CGSize(width: 18, height: 10))
+        ))
+        #expect(looks.nodes[subWithItsOwnLine] == NodeLook(
+            color: hex("#000000"), fill: nil, text: hex("#000000"), border: hex("#558ED5"), borderWidth: 3,
+            shape: .underline, textStyle: text(14, .left, CGSize(width: 6, height: 6))
+        ))
+        #expect(looks.nodes[subWithTheThemesLine] == NodeLook(
+            color: hex("#558ED5"), fill: nil, text: hex("#0A0E16"), border: hex("#558ED5"), borderWidth: 3,
+            shape: .underline, textStyle: text(14, .left, CGSize(width: 6, height: 6))
+        ))
+        #expect(looks.nodes[free] == NodeLook(
+            color: hex("#000000"), fill: hex("#EBBAB5"), text: hex("#000000"), border: hex("#463556"), borderWidth: 4,
+            shape: .roundedRect, textStyle: text(24, .center, CGSize(width: 11, height: 11))
+        ))
+        #expect(try looks.links[structuralLink(from: center, to: main, in: map)] == LinkLook(
+            color: hex("#000000"), width: 1, shape: .curve, pattern: .solid, sourceArrow: .none, targetArrow: .none, tapered: false
+        ))
+        #expect(try looks.links[structuralLink(from: otherMain, to: subWithTheThemesLine, in: map)] == LinkLook(
+            color: hex("#558ED5"), width: 1, shape: .curve, pattern: .solid, sourceArrow: .none, targetArrow: .none, tapered: false
+        ))
+        let relationship = try #require(map.links.first { !$0.isStructural })
+        #expect(looks.links[relationship.id] == LinkLook(
+            color: hex("#745BAC"), width: 2, shape: .curve, pattern: .dash, sourceArrow: .dot, targetArrow: .dot, tapered: false
+        ))
+        #expect(looks.background == hex("#FFFFFF"))
+    }
+
+    /// The colors come from a map in this theme whose thumbnail XMind drew: white text on
+    /// the red main node and on the navy center, black on the green one, and on a sub node
+    /// a tint of its branch's red, #FED9D8, with text in that red darkened, which the
+    /// thumbnail shows as #620703.
+    @Test func aThemeWithAColorThemeIdLeavesFillsAndTextToTheNodeColorAndTheContrastRule() throws {
+        let map = try MindMap(xmind: xmind(content: "[" + colorThemeSheet(id: "s", topics: """
+            {"id": "c", "title": "C", "children": {"attached": [
+                {"id": "red", "title": "Red", "children": {"attached": [{"id": "sub", "title": "Sub"}]}},
+                {"id": "orange", "title": "Orange"}, {"id": "yellow", "title": "Yellow"}, {"id": "green", "title": "Green"}]}}
+            """, relationships: #"[{"id": "r", "end1Id": "orange", "end2Id": "yellow"}]"#) + "]"))
+        let looks = map.looks()
+        func colors(_ title: String) throws -> [String?] {
+            let look = try #require(looks.nodes[node(title, in: map)])
+            return [look.color.hex, look.fill?.hex, look.text.hex, look.border?.hex]
+        }
+        #expect(try colors("C") == ["#000229", "#000229", "#FFFFFF", "#000229"])
+        #expect(try colors("Red") == ["#F9423A", "#F9423A", "#FFFFFF", "#F9423A"])
+        #expect(try colors("Yellow") == ["#F3D321", "#F3D321", "#000000", "#F3D321"])
+        #expect(try colors("Green") == ["#00BC7B", "#00BC7B", "#000000", "#00BC7B"])
+        #expect(try colors("Sub") == ["#F9423A", "#FED9D8", "#630703", "#F9423A"])
+        #expect(try looks.nodes[node("Sub", in: map)]?.borderWidth == 0)
+
+        let (center, red, sub) = try (node("C", in: map), node("Red", in: map), node("Sub", in: map))
+        #expect(try looks.links[structuralLink(from: center, to: red, in: map)] == LinkLook(
+            color: hex("#F9423A"), width: 3, shape: .curve, pattern: .solid, sourceArrow: .none, targetArrow: .none, tapered: false
+        ))
+        #expect(try looks.links[structuralLink(from: red, to: sub, in: map)] == LinkLook(
+            color: hex("#F9423A"), width: 2, shape: .roundedElbow, pattern: .solid, sourceArrow: .none, targetArrow: .none, tapered: false
+        ))
+        let relationship = try #require(map.links.first { !$0.isStructural })
+        #expect(looks.links[relationship.id] == LinkLook(
+            color: hex("#00897B"), width: 2, shape: .curve, pattern: .dash, sourceArrow: .none, targetArrow: .triangle, tapered: false
+        ))
+    }
+
+    /// The free node's lines are in the center's color and its sub nodes are tinted
+    /// with it over the sheet's dark background, as the thumbnail XMind drew for a map in
+    /// this theme shows: #000229 lines and #292931 fills, with white text.
+    @Test func aFreeNodeTakesTheLineColorOfItsSheetsCenter() throws {
+        let map = try MindMap(xmind: xmind(content: "[" + colorThemeSheet(id: "s", topics: """
+            {"id": "c", "title": "C", "children": {"detached": [{"id": "f", "title": "F", "position": {"x": 400, "y": 0},
+                "children": {"attached": [{"id": "n", "title": "N"}]}}]}}
+            """, style: ##"{"properties": {"svg:fill": "#333333FF"}}"##) + "]"))
+        let looks = map.looks()
+        let (free, note) = try (node("F", in: map), node("N", in: map))
+        #expect(looks.nodes[free].map { [$0.color.hex, $0.fill?.hex, $0.text.hex] } == ["#000229", "#EEEBEE", "#000000"])
+        #expect(looks.nodes[note].map { [$0.color.hex, $0.fill?.hex, $0.text.hex] } == ["#000229", "#292931", "#FFFFFF"])
+        #expect(try looks.links[structuralLink(from: free, to: note, in: map)]?.color.hex == "#000229")
+        #expect(looks.background.hex == "#333333")
+    }
+
+    /// The center leaves its line width and color unset, so it takes XMind's 2 and
+    /// #141414, and main nodes take its color. Sub nodes leave their width unset, so they
+    /// take the main nodes' 4, and so does a border without a width.
+    @Test func aLineOrBorderTheThemeLeavesUnsetComesFromTheLevelAbove() throws {
+        let map = try MindMap(xmind: xmind(content: """
+            [{"id": "s", "title": "S", "rootTopic": {"id": "c", "title": "C", "children": {"attached": [
+                {"id": "m", "title": "M", "children": {"attached": [
+                    {"id": "s1", "title": "S1", "children": {"attached": [{"id": "s2", "title": "S2"}]}}]}}]}},
+              "theme": {"mainTopic": {"properties": {"line-width": "4pt"}}}}]
+            """))
+        let looks = map.looks()
+        let (center, main, sub, deeper) = try (node("C", in: map), node("M", in: map), node("S1", in: map), node("S2", in: map))
+        #expect(try looks.links[structuralLink(from: center, to: main, in: map)]?.width == 2)
+        #expect(try looks.links[structuralLink(from: main, to: sub, in: map)]?.width == 4)
+        #expect(try looks.links[structuralLink(from: sub, to: deeper, in: map)]?.width == 4)
+        #expect(looks.nodes[sub]?.borderWidth == 4)
+        #expect(looks.nodes[main]?.color.hex == "#141414")
+        #expect(looks.nodes[main]?.border?.hex == "#141414")
+    }
+
+    @Test func aSheetsOwnStyleTakesThePlaceOfItsThemesMapStyle() throws {
+        let map = try MindMap(xmind: xmind(content: """
+            [{"id": "s", "title": "S", "rootTopic": {"id": "c", "title": "C", "children": {"attached": [{"id": "m", "title": "M"}]}},
+              "theme": {"map": {"properties": {"svg:fill": "#ffffff", "line-tapered": "none"}}},
+              "style": {"properties": {"svg:fill": "#333333", "line-tapered": "tapered"}}}]
+            """))
+        let looks = map.looks()
+        #expect(looks.background.hex == "#333333")
+        #expect(try looks.links[structuralLink(from: node("C", in: map), to: node("M", in: map), in: map)]?.tapered == true)
+    }
+
+    /// A theme part of the wrong type counts as missing: the main node falls back to
+    /// XMind's #EEEEEE fill and #333333 text, and the background to white.
+    @Test func aThemeInAFormXMindDoesNotWriteStillOpensWithXMindsFallbacks() throws {
+        let map = try MindMap(xmind: xmind(content: """
+            [{"id": "s", "title": "S", "rootTopic": {"id": "c", "title": "C", "children": {"attached": [{"id": "m", "title": "M"}]}},
+              "theme": {"mainTopic": "nonsense", "subTopic": {"properties": []}, "map": {"properties": {"svg:fill": 7}},
+                        "colorThemeId": 3},
+              "style": "nonsense"},
+             {"id": "t", "title": "T", "rootTopic": {"id": "d", "title": "D"}, "theme": "nonsense"}]
+            """))
+        let looks = map.looks()
+        let main = try #require(looks.nodes[node("M", in: map)])
+        #expect([main.fill?.hex, main.text.hex] == ["#EEEEEE", "#333333"])
+        #expect(looks.background == .white)
+    }
+
+    /// The first sheet's theme is also the map's.
+    @Test func eachSheetGivesItsThemeToItsCenterAndFreeNodesAndSheetsInTheSameThemeShareOneCopy() throws {
+        let topics = { (prefix: String) in
+            """
+            {"id": "\(prefix)c", "title": "\(prefix)C", "children": {
+                "attached": [{"id": "\(prefix)m", "title": "\(prefix)M"}],
+                "detached": [{"id": "\(prefix)f", "title": "\(prefix)F", "position": {"x": 300, "y": 300}}]}}
+            """
+        }
+        let map = try MindMap(xmind: xmind(content: "[" + [
+            colorThemeSheet(id: "a", topics: topics("a")),
+            colorThemeSheet(id: "b", topics: topics("b")),
+            colorThemeSheet(id: "c", palette: "#486AFF #4D49BE", topics: topics("c")),
+        ].joined(separator: ",") + "]"))
+        #expect(map.themes.count == 2)
+        let first = map.defaultTheme
+        let other = try #require(map.themes.keys.first { $0 != first })
+        var ownThemes: [String: ThemeID?] = [:]
+        for node in map.nodes.values {
+            ownThemes[node.title] = node.ownTheme
+        }
+        #expect(ownThemes == [
+            "aC": first, "aM": nil, "aF": first, "bC": first, "bM": nil, "bF": first, "cC": other, "cM": nil, "cF": other,
+        ])
+        #expect(map.themes[other]?.palette?.colors.map(\.hex) == ["#486AFF", "#4D49BE"])
+    }
+}

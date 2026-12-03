@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import QuartzCore
 import Testing
 @testable import MindyCore
@@ -8,31 +9,48 @@ private struct Shown: Equatable {
     struct NodeLayer: Equatable {
         let frame: CGRect
         let text: String
-        let style: NodeMeasurer.TextStyle
+        let look: NodeLook
         let hidesText: Bool
-        let background: CGColor?
-        let borderWidth: CGFloat
+    }
+
+    struct ShapeLayer: Equatable {
+        let path: CGPath?
+        let stroke: CGColor?
+        let fill: CGColor?
+        let lineWidth: CGFloat
+        let dashes: [NSNumber]?
+
+        init(_ layer: CAShapeLayer) {
+            path = layer.path
+            stroke = layer.strokeColor
+            fill = layer.fillColor
+            lineWidth = layer.lineWidth
+            dashes = layer.lineDashPattern
+        }
     }
 
     let nodes: [NodeID: NodeLayer]
     let centerTitles: [NodeID: NodeLayer]
-    let relationships: [LinkID: [CGPath?]]
-    let structuralPath: CGPath?
+    let relationships: [LinkID: [ShapeLayer]]
+    let structuralLinks: [ShapeLayer]
     let selectionPath: CGPath?
     let guidePath: CGPath?
     let stack: [String]
 
     init(_ layer: CanvasLayer) {
         let describe = { (text: TextLayer) in
-            NodeLayer(frame: text.frame, text: text.text, style: text.textStyle, hidesText: text.hidesText, background: text.backgroundColor, borderWidth: text.borderWidth)
+            NodeLayer(frame: text.frame, text: text.text, look: text.look, hidesText: text.hidesText)
         }
         nodes = layer.nodeLayers.mapValues(describe)
         centerTitles = layer.centerTitleLayers.mapValues(describe)
-        relationships = layer.relationshipLayers.mapValues { [$0.line.path, $0.arrowhead.path] }
-        structuralPath = layer.structuralLinkLayer.path
+        relationships = layer.relationshipLayers.mapValues { [ShapeLayer($0.line), ShapeLayer($0.arrowhead)] }
+        structuralLinks = layer.structuralLinkLayers.map(ShapeLayer.init)
         selectionPath = layer.selectionLayer.path
         guidePath = layer.guideLayer.path
-        var names: [ObjectIdentifier: String] = [ObjectIdentifier(layer.structuralLinkLayer): "structural", ObjectIdentifier(layer.selectionLayer): "selection", ObjectIdentifier(layer.guideLayer): "guide"]
+        var names: [ObjectIdentifier: String] = [ObjectIdentifier(layer.selectionLayer): "selection", ObjectIdentifier(layer.guideLayer): "guide"]
+        for (index, links) in layer.structuralLinkLayers.enumerated() {
+            names[ObjectIdentifier(links)] = "structural \(index)"
+        }
         for (id, text) in layer.nodeLayers {
             names[ObjectIdentifier(text)] = "node \(id.value)"
         }
@@ -47,6 +65,19 @@ private struct Shown: Equatable {
     }
 }
 
+private let subText = NodeMeasurer.TextStyle(font: TextFont(size: 13), alignment: .center, padding: CGSize(width: 4, height: 3))
+
+/// Every pixel of the layer drawn into a bitmap of its size, as RGBA.
+private func drawn(_ layer: TextLayer) -> [[UInt8]] {
+    let width = Int(layer.bounds.width)
+    let height = Int(layer.bounds.height)
+    var data = [UInt8](repeating: 0, count: width * height * 4)
+    let context = CGContext(data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    layer.draw(in: context)
+    return stride(from: 0, to: data.count, by: 4).map { Array(data[$0..<$0 + 4]) }
+}
+
 private func freshCanvas(_ map: MindMap, _ measurer: inout NodeMeasurer) -> Canvas {
     Canvas(map: map, measurer: &measurer)
 }
@@ -57,7 +88,9 @@ struct CanvasLayerUpdateTests {
     @Test func afterEveryEditTheUpdatedLayerShowsWhatALayerBuiltFromScratchShows() throws {
         let titles = ["", "a", "a longer title", "two\nlines", "ğüşıöç"]
         var measurer = NodeMeasurer()
+        let colors = [nil, RGBAColor(red: 1, green: 0, blue: 0), RGBAColor(red: 0, green: 0.5, blue: 0)]
         var titleChanges = 0
+        var colorChanges = 0
         var reusedLayers = 0
         for seed in UInt64(1)...30 {
             var rng = SplitMix64(seed: seed)
@@ -76,6 +109,10 @@ struct CanvasLayerUpdateTests {
                 if let id = rng.pick(Array(map.nodes.keys)), map.nodes[id]!.isCenter, rng.below(3) == 0 {
                     try map.setCenterTitle(rng.pick(titles), of: id)
                 }
+                if let id = rng.pick(Array(map.nodes.keys)), rng.below(4) == 0 {
+                    map.setColor(rng.pick(colors)!, of: id)
+                    colorChanges += 1
+                }
                 layer.selection = Set(map.nodes.keys.filter { _ in rng.below(4) == 0 })
                 layer.linkSelection = Set(map.links.map(\.id).filter { _ in rng.below(4) == 0 })
                 if let id = rng.pick(Array(map.nodes.keys)), rng.below(4) == 0 {
@@ -93,6 +130,7 @@ struct CanvasLayerUpdateTests {
             }
         }
         #expect(titleChanges > 100)
+        #expect(colorChanges > 100)
         #expect(reusedLayers > 1000)
     }
 
@@ -138,7 +176,7 @@ struct CanvasLayerUpdateTests {
         layer.update(to: freshCanvas(map, &measurer))
         #expect(layer.nodeLayers[free]?.hidesText == true)
         #expect(layer.textArea(of: free)?.frame == layer.nodeLayers[free]!.frame.insetBy(dx: 14, dy: 8))
-        #expect(layer.textArea(of: free)?.fontSize == 16)
+        #expect(layer.textArea(of: free).map { CTFontGetSize($0.font) } == 16)
 
         layer.editing = nil
         #expect(layer.nodeLayers[free]?.hidesText == false)
@@ -206,18 +244,22 @@ struct CanvasLayerUpdateTests {
         #expect(layer.guideLayer.path == nil)
     }
 
-    @Test func aNodeWhoseTextIsHiddenDrawsNothing() {
-        let layer = TextLayer(text: "Hello", style: .node(.sub), color: CGColor(gray: 0, alpha: 1), frame: CGRect(x: 0, y: 0, width: 80, height: 30))
-        let inkedPixels = { () -> Int in
-            var data = [UInt8](repeating: 0, count: 80 * 30 * 4)
-            let context = CGContext(data: &data, width: 80, height: 30, bitsPerComponent: 8, bytesPerRow: 80 * 4,
-                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            layer.draw(in: context)
-            return stride(from: 3, to: data.count, by: 4).filter { data[$0] != 0 }.count
-        }
-        #expect(inkedPixels() > 20)
+    @Test func aNodeWithoutABoxWhoseTextIsHiddenDrawsNothing() {
+        let look = NodeLook(color: .black, fill: nil, text: .black, border: nil, borderWidth: 0, shape: .roundedRect, textStyle: subText)
+        let layer = TextLayer(text: "Hello", look: look, frame: CGRect(x: 0, y: 0, width: 80, height: 30))
+        #expect(drawn(layer).filter { $0[3] != 0 }.count > 20)
         layer.hidesText = true
-        #expect(inkedPixels() == 0)
+        #expect(drawn(layer).allSatisfy { $0[3] == 0 })
+    }
+
+    /// The editor sits on the box, so the box stays.
+    @Test func aNodeWhoseTextIsHiddenStillDrawsItsBox() {
+        let red = RGBAColor(red: 1, green: 0, blue: 0)
+        let look = NodeLook(color: red, fill: red, text: .black, border: nil, borderWidth: 0, shape: .rect, textStyle: subText)
+        let layer = TextLayer(text: "Hello", look: look, frame: CGRect(x: 0, y: 0, width: 80, height: 30))
+        #expect(drawn(layer).contains { $0 != [255, 0, 0, 255] })
+        layer.hidesText = true
+        #expect(drawn(layer).allSatisfy { $0 == [255, 0, 0, 255] })
     }
 
     /// A node made while zoomed in is drawn at the zoomed scale at once, not first at the

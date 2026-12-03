@@ -1,28 +1,21 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import QuartzCore
 
 /// The canvas as Core Animation layers, one for each node, so zooming scales what is
 /// already drawn. Expects a host whose y grows downward, like a flipped NSView's layer.
 public final class CanvasLayer: CALayer {
-    /// Colors stand in for the theme until themes arrive (T10).
-    private enum Colors {
-        static let structuralLink = CGColor(red: 0.55, green: 0.6, blue: 0.68, alpha: 1)
-        static let relationshipLink = CGColor(red: 0.85, green: 0.42, blue: 0.2, alpha: 1)
-        static let centerFill = CGColor(red: 0.2, green: 0.29, blue: 0.43, alpha: 1)
-        static let centerText = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
-        static let mainFill = CGColor(red: 0.93, green: 0.95, blue: 0.98, alpha: 1)
-        static let mainBorder = CGColor(red: 0.55, green: 0.62, blue: 0.72, alpha: 1)
-        static let text = CGColor(red: 0.13, green: 0.15, blue: 0.18, alpha: 1)
-        static let centerTitle = CGColor(red: 0.42, green: 0.45, blue: 0.5, alpha: 1)
-        static let selection = CGColor(red: 0.04, green: 0.52, blue: 1, alpha: 1)
-    }
+    private static let selectionColor = CGColor(red: 0.04, green: 0.52, blue: 1, alpha: 1)
+    private static let centerTitleColor = RGBAColor(red: 0.42, green: 0.45, blue: 0.5)
 
     private(set) var boxes: [NodeID: CGRect] = [:]
     private(set) var nodeLayers: [NodeID: TextLayer] = [:]
     private(set) var centerTitleLayers: [NodeID: TextLayer] = [:]
+    /// The line, and the arrows at its two ends.
     private(set) var relationshipLayers: [LinkID: (line: CAShapeLayer, arrowhead: CAShapeLayer)] = [:]
-    let structuralLinkLayer = CAShapeLayer()
+    /// One layer for each way structural links are drawn, under the nodes.
+    private(set) var structuralLinkLayers: [CAShapeLayer] = []
     let selectionLayer = CAShapeLayer()
     let guideLayer = CAShapeLayer()
     private var curves: [LinkID: Curve] = [:]
@@ -30,14 +23,11 @@ public final class CanvasLayer: CALayer {
 
     public convenience init(canvas: Canvas) {
         self.init()
-        structuralLinkLayer.fillColor = nil
-        structuralLinkLayer.strokeColor = Colors.structuralLink
-        structuralLinkLayer.lineWidth = 1.5
         selectionLayer.fillColor = nil
-        selectionLayer.strokeColor = Colors.selection
+        selectionLayer.strokeColor = Self.selectionColor
         selectionLayer.lineWidth = 2
         guideLayer.fillColor = nil
-        guideLayer.strokeColor = Colors.selection
+        guideLayer.strokeColor = Self.selectionColor
         guideLayer.lineWidth = 2
         update(to: canvas)
     }
@@ -51,19 +41,15 @@ public final class CanvasLayer: CALayer {
         boxes = canvas.boxes
         curves = canvas.structuralLinks.merging(canvas.relationshipLinks) { first, _ in first }
         dragged = nil
-
-        let structuralPath = CGMutablePath()
-        for curve in canvas.structuralLinks.values {
-            structuralPath.addPath(curve.path)
-        }
-        structuralLinkLayer.path = structuralPath
+        structuralLinkLayers = Self.structuralLinkLayers(canvas)
 
         let previousNodeLayers = nodeLayers
         nodeLayers = [:]
         for id in canvas.order {
-            let level = canvas.levels[id]!
-            let layer = reused(previousNodeLayers[id], text: canvas.map.nodes[id]!.title, style: .node(level), frame: canvas.boxes[id]!)
-                ?? Self.nodeLayer(text: canvas.map.nodes[id]!.title, level: level, frame: canvas.boxes[id]!)
+            let look = canvas.looks.nodes[id]!
+            let text = canvas.map.nodes[id]!.title
+            let layer = reused(previousNodeLayers[id], text: text, look: look, frame: canvas.boxes[id]!)
+                ?? TextLayer(text: text, look: look, frame: canvas.boxes[id]!)
             layer.hidesText = id == editing
             nodeLayers[id] = layer
         }
@@ -71,7 +57,10 @@ public final class CanvasLayer: CALayer {
         relationshipLayers = [:]
         for link in canvas.map.links {
             guard let curve = canvas.relationshipLinks[link.id] else { continue }
-            relationshipLayers[link.id] = Self.relationshipLayers(curve: curve, arrowhead: canvas.arrowheads[link.id]!)
+            relationshipLayers[link.id] = Self.relationshipLayers(
+                curve: curve, look: canvas.looks.links[link.id]!,
+                ends: (canvas.sourceArrowheads[link.id]!, canvas.arrowheads[link.id]!)
+            )
         }
 
         let previousCenterTitleLayers = centerTitleLayers
@@ -79,11 +68,15 @@ public final class CanvasLayer: CALayer {
         for id in canvas.order {
             guard let frame = canvas.centerTitles[id] else { continue }
             let title = canvas.map.nodes[id]!.centerTitle!
-            centerTitleLayers[id] = reused(previousCenterTitleLayers[id], text: title, style: .centerTitle, frame: frame)
-                ?? TextLayer(text: title, style: .centerTitle, color: Colors.centerTitle, frame: frame)
+            let look = NodeLook(
+                color: Self.centerTitleColor, fill: nil, text: Self.centerTitleColor, border: nil, borderWidth: 0,
+                shape: .rect, textStyle: .centerTitle
+            )
+            centerTitleLayers[id] = reused(previousCenterTitleLayers[id], text: title, look: look, frame: frame)
+                ?? TextLayer(text: title, look: look, frame: frame)
         }
 
-        var stack: [CALayer] = [structuralLinkLayer]
+        var stack: [CALayer] = structuralLinkLayers
         stack += canvas.order.map { nodeLayers[$0]! }
         stack += canvas.map.links.compactMap { relationshipLayers[$0.id] }.flatMap { [$0.line, $0.arrowhead] }
         stack += canvas.order.compactMap { centerTitleLayers[$0] }
@@ -97,41 +90,83 @@ public final class CanvasLayer: CALayer {
         }
     }
 
-    private func reused(_ layer: TextLayer?, text: String, style: NodeMeasurer.TextStyle, frame: CGRect) -> TextLayer? {
-        guard let layer, layer.text == text, layer.textStyle == style else { return nil }
+    private func reused(_ layer: TextLayer?, text: String, look: NodeLook, frame: CGRect) -> TextLayer? {
+        guard let layer, layer.text == text, layer.look == look else { return nil }
         layer.frame = frame
         return layer
     }
 
-    private static func nodeLayer(text: String, level: Level, frame: CGRect) -> TextLayer {
-        let layer = TextLayer(text: text, style: .node(level), color: level == .center ? Colors.centerText : Colors.text, frame: frame)
-        layer.cornerRadius = 6
-        switch level {
-        case .center:
-            layer.backgroundColor = Colors.centerFill
-        case .main, .free:
-            layer.backgroundColor = Colors.mainFill
-            layer.borderColor = Colors.mainBorder
-            layer.borderWidth = 1
-        case .sub:
-            break
-        }
-        return layer
+    private struct Stroke: Hashable {
+        let color: RGBAColor
+        let width: Double
+        let tapered: Bool
     }
 
-    private static func relationshipLayers(curve: Curve, arrowhead tip: Arrowhead) -> (line: CAShapeLayer, arrowhead: CAShapeLayer) {
+    /// Links drawn the same way share a layer, in the order their first link has in the map.
+    private static func structuralLinkLayers(_ canvas: Canvas) -> [CAShapeLayer] {
+        var paths: [Stroke: CGMutablePath] = [:]
+        var order: [Stroke] = []
+        for link in canvas.map.links {
+            guard let curve = canvas.structuralLinks[link.id] else { continue }
+            let look = canvas.looks.links[link.id]!
+            let stroke = Stroke(color: look.color, width: look.width, tapered: look.tapered)
+            if paths[stroke] == nil {
+                paths[stroke] = CGMutablePath()
+                order.append(stroke)
+            }
+            if stroke.tapered {
+                let source = canvas.looks.nodes[link.source]!
+                paths[stroke]!.addPath(curve.taperedPath(width: max(source.borderWidth, look.width) * 3))
+            } else {
+                paths[stroke]!.addPath(curve.path)
+            }
+        }
+        return order.map { stroke in
+            let layer = CAShapeLayer()
+            layer.path = paths[stroke]
+            if stroke.tapered {
+                layer.fillColor = stroke.color.cgColor
+                layer.strokeColor = nil
+            } else {
+                layer.fillColor = nil
+                layer.strokeColor = stroke.color.cgColor
+                layer.lineWidth = stroke.width
+            }
+            return layer
+        }
+    }
+
+    private static func relationshipLayers(
+        curve: Curve, look: LinkLook, ends: (source: Arrowhead, target: Arrowhead)
+    ) -> (line: CAShapeLayer, arrowhead: CAShapeLayer) {
         let line = CAShapeLayer()
         line.path = curve.path
         line.fillColor = nil
-        line.strokeColor = Colors.relationshipLink
-        line.lineWidth = 1
-        line.lineDashPattern = [6, 4]
-        let triangle = CGMutablePath()
-        triangle.addLines(between: [tip.tip, tip.corner1, tip.corner2])
-        triangle.closeSubpath()
+        line.strokeColor = look.color.cgColor
+        line.lineWidth = look.width
+        switch look.pattern {
+        case .solid: break
+        case .dash: line.lineDashPattern = [6, 4]
+        case .dot:
+            line.lineDashPattern = [0, NSNumber(value: look.width * 2.5)]
+            line.lineCap = .round
+        }
+        let arrows = CGMutablePath()
+        for (shape, tip) in [(look.sourceArrow, ends.source), (look.targetArrow, ends.target)] {
+            switch shape {
+            case .none:
+                break
+            case .triangle:
+                arrows.addLines(between: [tip.tip, tip.corner1, tip.corner2])
+                arrows.closeSubpath()
+            case .dot:
+                let radius = Canvas.arrowHalfWidth * 0.8
+                arrows.addEllipse(in: CGRect(x: tip.tip.x - radius, y: tip.tip.y - radius, width: 2 * radius, height: 2 * radius))
+            }
+        }
         let arrowhead = CAShapeLayer()
-        arrowhead.path = triangle
-        arrowhead.fillColor = Colors.relationshipLink
+        arrowhead.path = arrows
+        arrowhead.fillColor = look.color.cgColor
         return (line, arrowhead)
     }
 
@@ -185,11 +220,14 @@ public final class CanvasLayer: CALayer {
         }
     }
 
-    /// Where the node's text is drawn, for an editor that has to sit exactly on it.
-    public func textArea(of id: NodeID) -> (frame: CGRect, fontSize: CGFloat, color: CGColor)? {
+    /// Where and how the node's text is drawn, for an editor that has to sit exactly on it.
+    public func textArea(of id: NodeID) -> (frame: CGRect, font: CTFont, color: CGColor, alignment: TextAlignment)? {
         guard let layer = nodeLayers[id] else { return nil }
-        let padding = layer.textStyle.padding
-        return (layer.frame.insetBy(dx: padding.width, dy: padding.height), layer.textStyle.fontSize, layer.color)
+        let style = layer.look.textStyle
+        return (
+            layer.frame.insetBy(dx: style.padding.width, dy: style.padding.height), NodeMeasurer.font(style.font),
+            layer.look.text.cgColor, style.alignment
+        )
     }
 
     private func drawSelection() {
@@ -224,10 +262,12 @@ public final class CanvasLayer: CALayer {
     }
 }
 
+/// A node's box and text, or a center title.
 final class TextLayer: CALayer {
+    static let cornerRadius: CGFloat = 6
+
     let text: String
-    let textStyle: NodeMeasurer.TextStyle
-    let color: CGColor
+    let look: NodeLook
     var hidesText = false {
         didSet {
             if hidesText != oldValue {
@@ -236,10 +276,9 @@ final class TextLayer: CALayer {
         }
     }
 
-    init(text: String, style: NodeMeasurer.TextStyle, color: CGColor, frame: CGRect) {
+    init(text: String, look: NodeLook, frame: CGRect) {
         self.text = text
-        textStyle = style
-        self.color = color
+        self.look = look
         super.init()
         self.frame = frame
         setNeedsDisplay()
@@ -248,8 +287,7 @@ final class TextLayer: CALayer {
     override init(layer: Any) {
         let other = layer as! TextLayer
         text = other.text
-        textStyle = other.textStyle
-        color = other.color
+        look = other.look
         hidesText = other.hidesText
         super.init(layer: layer)
     }
@@ -260,8 +298,47 @@ final class TextLayer: CALayer {
     }
 
     override func draw(in context: CGContext) {
+        drawBox(in: context)
         if !hidesText {
-            NodeMeasurer.draw(text, style: textStyle, in: bounds, color: color, context: context)
+            NodeMeasurer.draw(text, style: look.textStyle, in: bounds, color: look.text.cgColor, context: context)
         }
+    }
+
+    /// The border is drawn inside the box, so it does not reach past the box the layout measured.
+    private func drawBox(in context: CGContext) {
+        let inset = look.borderWidth / 2
+        let rect = bounds.insetBy(dx: inset, dy: inset)
+        if look.shape == .underline {
+            guard let border = look.border, look.borderWidth > 0 else { return }
+            context.setStrokeColor(border.cgColor)
+            context.setLineWidth(look.borderWidth)
+            context.strokeLineSegments(between: [CGPoint(x: bounds.minX, y: rect.maxY), CGPoint(x: bounds.maxX, y: rect.maxY)])
+            return
+        }
+        let path: CGPath = switch look.shape {
+        case .roundedRect: CGPath(roundedRect: rect, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil)
+        case .rect, .underline: CGPath(rect: rect, transform: nil)
+        case .capsule:
+            CGPath(roundedRect: rect, cornerWidth: min(rect.width, rect.height) / 2, cornerHeight: min(rect.width, rect.height) / 2, transform: nil)
+        case .ellipse: CGPath(ellipseIn: rect, transform: nil)
+        }
+        if let fill = look.fill {
+            context.addPath(path)
+            context.setFillColor(fill.cgColor)
+            context.fillPath()
+        }
+        if let border = look.border, look.borderWidth > 0 {
+            context.addPath(path)
+            context.setStrokeColor(border.cgColor)
+            context.setLineWidth(look.borderWidth)
+            context.strokePath()
+        }
+    }
+}
+
+extension RGBAColor {
+    /// Colors are sRGB, as in XMind's hex codes.
+    public var cgColor: CGColor {
+        CGColor(srgbRed: red, green: green, blue: blue, alpha: alpha)
     }
 }

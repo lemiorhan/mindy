@@ -9,7 +9,10 @@ public enum FlowColor: Hashable, Sendable {
     case own(RGBAColor)
     /// The node's place in its center's order. The palette of the node's theme turns it into a color.
     case palette(Int)
-    case theme
+    /// The color the node's theme gives nodes of this level.
+    case theme(Level)
+    /// The color the theme gives relationship links.
+    case relationship
 }
 
 public struct ColorFlow: Equatable, Sendable {
@@ -34,28 +37,20 @@ extension MindMap {
 
     public func levels() -> [NodeID: Level] {
         let (sources, targets) = structuralAdjacency()
-        var distance: [NodeID: Int] = [:]
-        var queue = nodes.values.filter(\.isCenter).map(\.id)
-        for id in queue {
-            distance[id] = 0
+        return levels(sources: sources)
+    }
+
+    func levels(sources: [NodeID: [NodeID]]) -> [NodeID: Level] {
+        nodes.mapValues { level(of: $0, sources: sources[$0.id]) }
+    }
+
+    /// A node's sources alone decide its level, because a center receives no structural link.
+    func level(of node: Node, sources: [NodeID]?) -> Level {
+        if node.isCenter {
+            return .center
         }
-        var head = 0
-        while head < queue.count {
-            let id = queue[head]
-            head += 1
-            for target in targets[id, default: []] where distance[target] == nil {
-                distance[target] = distance[id]! + 1
-                queue.append(target)
-            }
-        }
-        return nodes.mapValues { node in
-            switch distance[node.id] {
-            case 0: .center
-            case 1: .main
-            case nil where sources[node.id] == nil: .free
-            default: .sub
-            }
-        }
+        guard let sources else { return .free }
+        return sources.contains { nodes[$0]!.isCenter } ? .main : .sub
     }
 
     public func hiddenNodes() -> Set<NodeID> {
@@ -77,17 +72,26 @@ extension MindMap {
 
     public func colorFlow() -> ColorFlow {
         let (sources, targets) = structuralAdjacency()
+        return colorFlow(sources: sources, targets: targets, levels: levels(sources: sources),
+                         themes: resolvedThemes(sources: sources, targets: targets))
+    }
+
+    func colorFlow(
+        sources: [NodeID: [NodeID]], targets: [NodeID: [NodeID]], levels: [NodeID: Level], themes: [NodeID: ThemeID]
+    ) -> ColorFlow {
         var colors: [NodeID: FlowColor] = [:]
         for id in topologicalOrder(sources: sources, targets: targets) {
             let from = sources[id, default: []]
-            if let fill = nodes[id]!.style.fill {
-                colors[id] = .own(fill)
-            } else if from.count != 1 {
-                colors[id] = .theme
-            } else if nodes[from[0]]!.isCenter {
+            let theme = self.theme(of: id, in: themes)
+            let level = levels[id]!
+            if let color = nodes[id]!.color {
+                colors[id] = .own(color)
+            } else if from.count == 1, nodes[from[0]]!.isCenter, theme.palette?.colors.isEmpty == false {
                 colors[id] = .palette(targets[from[0]]!.firstIndex(of: id)!)
-            } else {
+            } else if from.count == 1, theme[level].colorFlows {
                 colors[id] = colors[from[0]]!
+            } else {
+                colors[id] = .theme(level)
             }
         }
         var linkColors: [LinkID: FlowColor] = [:]
@@ -95,35 +99,68 @@ extension MindMap {
             if let color = link.style.color {
                 linkColors[link.id] = .own(color)
             } else {
-                linkColors[link.id] = link.isStructural ? colors[link.target]! : .theme
+                linkColors[link.id] = link.isStructural ? colors[link.target]! : .relationship
             }
         }
         return ColorFlow(nodes: colors, links: linkColors)
     }
 
-    /// Nodes missing from the result use the map's default theme.
+    /// Only the nodes that use a theme other than the map's default are in the result.
     public func resolvedThemes() -> [NodeID: ThemeID] {
-        let targets = structuralAdjacency().targets
-        var choosers: [NodeID: [ThemeID]] = [:]
-        for chooser in nodes.values {
-            guard let theme = chooser.ownTheme else { continue }
-            var reached: Set = [chooser.id]
-            var pending = [chooser.id]
+        let (sources, targets) = structuralAdjacency()
+        return resolvedThemes(sources: sources, targets: targets)
+    }
+
+    /// A node that chose the map's default theme changes the result only where it reaches
+    /// a node that a node with another theme reaches too, so only those are followed.
+    func resolvedThemes(sources: [NodeID: [NodeID]], targets: [NodeID: [NodeID]]) -> [NodeID: ThemeID] {
+        var resolved: [NodeID: ThemeID] = [:]
+        var mixed: Set<NodeID> = []
+        func spread(_ theme: ThemeID, from chooser: NodeID) {
+            var reached: Set = [chooser]
+            var pending = [chooser]
             while let id = pending.popLast() {
                 for target in targets[id, default: []] where reached.insert(target).inserted {
                     pending.append(target)
                 }
             }
-            for id in reached {
-                choosers[id, default: []].append(theme)
+            for id in reached where !mixed.contains(id) {
+                if let other = resolved.updateValue(theme, forKey: id), other != theme {
+                    resolved[id] = nil
+                    mixed.insert(id)
+                }
             }
         }
-        return choosers.compactMapValues { Set($0).count == 1 ? $0[0] : nil }
+        var choosingDefault: [NodeID] = []
+        for node in nodes.values {
+            guard let theme = node.ownTheme else { continue }
+            if theme == defaultTheme {
+                choosingDefault.append(node.id)
+            } else {
+                spread(theme, from: node.id)
+            }
+        }
+        var above = Set(resolved.keys)
+        var pending = Array(resolved.keys)
+        while let id = pending.popLast() {
+            for source in sources[id, default: []] where above.insert(source).inserted {
+                pending.append(source)
+            }
+        }
+        for chooser in choosingDefault where above.contains(chooser) {
+            spread(defaultTheme, from: chooser)
+        }
+        return resolved.filter { $0.value != defaultTheme }
+    }
+
+    /// The theme a node uses, given `resolvedThemes()`.
+    func theme(of id: NodeID, in resolved: [NodeID: ThemeID]) -> Theme {
+        themes[resolved[id] ?? defaultTheme]!
     }
 
     func structuralAdjacency() -> (sources: [NodeID: [NodeID]], targets: [NodeID: [NodeID]]) {
-        var sources: [NodeID: [NodeID]] = [:]
-        var targets: [NodeID: [NodeID]] = [:]
+        var sources = [NodeID: [NodeID]](minimumCapacity: nodes.count)
+        var targets = [NodeID: [NodeID]](minimumCapacity: nodes.count)
         for link in links where link.isStructural {
             sources[link.target, default: []].append(link.source)
             targets[link.source, default: []].append(link.target)

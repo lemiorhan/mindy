@@ -32,12 +32,37 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         set {
             content.selection = newValue
             NSAccessibility.post(element: self, notification: .selectedChildrenChanged)
+            NotificationCenter.default.post(name: Self.inspectedDidChange, object: self)
         }
     }
 
     private var linkSelection: Set<LinkID> {
         get { content.linkSelection }
-        set { content.linkSelection = newValue }
+        set {
+            content.linkSelection = newValue
+            NotificationCenter.default.post(name: Self.inspectedDidChange, object: self)
+        }
+    }
+
+    static let inspectedDidChange = Notification.Name("MindyCanvasInspectedDidChange")
+
+    /// What the inspector shows: the map as drawn, and what is selected in it.
+    var inspected: (canvas: Canvas, nodes: Set<NodeID>, links: Set<LinkID>) {
+        (canvas, selection, linkSelection)
+    }
+
+    /// Counts the maps shown, so an inspector run knows whether anything else was shown
+    /// since its last change, an undo included.
+    private var shownMaps = 0
+    private var inspectorRun: InspectorRun?
+
+    /// Continuous changes to one field of one selection, such as a drag in the color
+    /// panel, are one undo step, until anything else is shown.
+    private struct InspectorRun: Equatable {
+        let field: String
+        let nodes: Set<NodeID>
+        let links: Set<LinkID>
+        let shownMaps: Int
     }
 
     private struct Drag {
@@ -93,9 +118,12 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             endEditing()
         }
         content.update(to: canvas)
+        showBackground()
         fitFrame()
         updateElements()
         placeEditor()
+        shownMaps += 1
+        NotificationCenter.default.post(name: Self.inspectedDidChange, object: self)
     }
 
     /// Covers the map and everything on screen, so a click anywhere on screen lands on
@@ -142,12 +170,19 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = NSColor.white.cgColor
+        layer?.backgroundColor = canvas.looks.background.cgColor
+    }
+
+    /// The scroll view shows it past the canvas's edges, when zoomed out.
+    private func showBackground() {
+        needsDisplay = true
+        enclosingScrollView?.backgroundColor = NSColor(cgColor: canvas.looks.background.cgColor) ?? .white
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil, let scrollView = enclosingScrollView else { return }
+        showBackground()
         let center = NotificationCenter.default
         scrollView.contentView.postsBoundsChangedNotifications = true
         center.addObserver(self, selector: #selector(visibleAreaChanged), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
@@ -213,6 +248,26 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         guard map != canvas.map else { return true }
         document?.change(to: map, named: name)
         return true
+    }
+
+    func editFromInspector(
+        _ name: String, field: String, continuing: Bool, _ change: (inout MindMap) throws(EditRejection) -> Void
+    ) {
+        endEditing()
+        var map = canvas.map
+        do {
+            try change(&map)
+        } catch {
+            presentRejection(error)
+            return
+        }
+        guard map != canvas.map else { return }
+        if continuing, inspectorRun == InspectorRun(field: field, nodes: selection, links: linkSelection, shownMaps: shownMaps) {
+            document?.amend(to: map, named: name)
+        } else {
+            document?.change(to: map, named: name)
+        }
+        inspectorRun = continuing ? InspectorRun(field: field, nodes: selection, links: linkSelection, shownMaps: shownMaps) : nil
     }
 
     private func presentRejection(_ rejection: EditRejection) {
@@ -443,10 +498,14 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         textView.allowsUndo = false
         textView.drawsBackground = false
         textView.isVerticallyResizable = false
-        textView.font = NSFont.systemFont(ofSize: area.fontSize)
+        textView.font = area.font as NSFont
         textView.textColor = NSColor(cgColor: area.color)
         textView.insertionPointColor = NSColor(cgColor: area.color) ?? .textColor
-        textView.alignment = .center
+        textView.alignment = switch area.alignment {
+        case .left: .left
+        case .center: .center
+        case .right: .right
+        }
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
