@@ -12,6 +12,7 @@ public final class CanvasLayer: CALayer {
     private(set) var boxes: [NodeID: CGRect] = [:]
     private(set) var nodeLayers: [NodeID: TextLayer] = [:]
     private(set) var centerTitleLayers: [NodeID: TextLayer] = [:]
+    private(set) var foldBadgeLayers: [NodeID: FoldBadgeLayer] = [:]
     /// The line, and the arrows at its two ends.
     private(set) var relationshipLayers: [LinkID: (line: CAShapeLayer, arrowhead: CAShapeLayer)] = [:]
     /// One layer for each way structural links are drawn, under the nodes.
@@ -47,9 +48,9 @@ public final class CanvasLayer: CALayer {
         nodeLayers = [:]
         for id in canvas.order {
             let look = canvas.looks.nodes[id]!
-            let text = canvas.map.nodes[id]!.title
-            let layer = reused(previousNodeLayers[id], text: text, look: look, frame: canvas.boxes[id]!)
-                ?? TextLayer(text: text, look: look, frame: canvas.boxes[id]!)
+            let face = NodeFace(canvas.map.nodes[id]!)
+            let layer = reused(previousNodeLayers[id], face: face, look: look, frame: canvas.boxes[id]!)
+                ?? TextLayer(face: face, look: look, frame: canvas.boxes[id]!)
             layer.hidesText = id == editing
             nodeLayers[id] = layer
         }
@@ -72,12 +73,19 @@ public final class CanvasLayer: CALayer {
                 color: Self.centerTitleColor, fill: nil, text: Self.centerTitleColor, border: nil, borderWidth: 0,
                 shape: .rect, textStyle: .centerTitle
             )
-            centerTitleLayers[id] = reused(previousCenterTitleLayers[id], text: title, look: look, frame: frame)
+            centerTitleLayers[id] = reused(previousCenterTitleLayers[id], face: NodeFace(title: title), look: look, frame: frame)
                 ?? TextLayer(text: title, look: look, frame: frame)
+        }
+
+        foldBadgeLayers = [:]
+        for id in canvas.order {
+            guard let badge = canvas.foldBadges[id] else { continue }
+            foldBadgeLayers[id] = FoldBadgeLayer(count: badge.hiddenCount, color: canvas.looks.nodes[id]!.color, frame: badge.frame)
         }
 
         var stack: [CALayer] = structuralLinkLayers
         stack += canvas.order.map { nodeLayers[$0]! }
+        stack += canvas.order.compactMap { foldBadgeLayers[$0] }
         stack += canvas.map.links.compactMap { relationshipLayers[$0.id] }.flatMap { [$0.line, $0.arrowhead] }
         stack += canvas.order.compactMap { centerTitleLayers[$0] }
         stack.append(selectionLayer)
@@ -90,8 +98,8 @@ public final class CanvasLayer: CALayer {
         }
     }
 
-    private func reused(_ layer: TextLayer?, text: String, look: NodeLook, frame: CGRect) -> TextLayer? {
-        guard let layer, layer.text == text, layer.look == look else { return nil }
+    private func reused(_ layer: TextLayer?, face: NodeFace, look: NodeLook, frame: CGRect) -> TextLayer? {
+        guard let layer, layer.face == face, layer.look == look else { return nil }
         layer.frame = frame
         return layer
     }
@@ -220,14 +228,12 @@ public final class CanvasLayer: CALayer {
         }
     }
 
-    /// Where and how the node's text is drawn, for an editor that has to sit exactly on it.
-    public func textArea(of id: NodeID) -> (frame: CGRect, font: CTFont, color: CGColor, alignment: TextAlignment)? {
+    /// Where and how the node's text is drawn, for an editor that has to sit exactly on
+    /// it. A run's format is over `font` and `color`.
+    public func textArea(of id: NodeID) -> (frame: CGRect, font: TextFont, color: RGBAColor, alignment: TextAlignment)? {
         guard let layer = nodeLayers[id] else { return nil }
         let style = layer.look.textStyle
-        return (
-            layer.frame.insetBy(dx: style.padding.width, dy: style.padding.height), NodeMeasurer.font(style.font),
-            layer.look.text.cgColor, style.alignment
-        )
+        return (NodeMeasurer.textFrame(layer.face, style: style, in: layer.frame), style.font, layer.look.text, style.alignment)
     }
 
     private func drawSelection() {
@@ -251,7 +257,7 @@ public final class CanvasLayer: CALayer {
         // In a window, a redrawn layer would otherwise animate its scale and fade in its new text.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for layer in Array(nodeLayers.values) + Array(centerTitleLayers.values) {
+        for layer in Array(nodeLayers.values) + Array(centerTitleLayers.values) + Array(foldBadgeLayers.values) as [CALayer] {
             let scale = layer.frame.intersects(visible) ? backingScale * magnification : min(layer.contentsScale, backingScale)
             if layer.contentsScale != scale {
                 layer.contentsScale = scale
@@ -262,12 +268,15 @@ public final class CanvasLayer: CALayer {
     }
 }
 
-/// A node's box and text, or a center title.
+/// A node's box and face, or a center title.
 final class TextLayer: CALayer {
     static let cornerRadius: CGFloat = 6
 
-    let text: String
+    let face: NodeFace
     let look: NodeLook
+    var text: String { face.title }
+    /// Zooming redraws the layer, and decoding is slower than drawing.
+    private lazy var image = face.image.flatMap(NodeMeasurer.decode)
     var hidesText = false {
         didSet {
             if hidesText != oldValue {
@@ -276,17 +285,21 @@ final class TextLayer: CALayer {
         }
     }
 
-    init(text: String, look: NodeLook, frame: CGRect) {
-        self.text = text
+    init(face: NodeFace, look: NodeLook, frame: CGRect) {
+        self.face = face
         self.look = look
         super.init()
         self.frame = frame
         setNeedsDisplay()
     }
 
+    convenience init(text: String, look: NodeLook, frame: CGRect) {
+        self.init(face: NodeFace(title: text), look: look, frame: frame)
+    }
+
     override init(layer: Any) {
         let other = layer as! TextLayer
-        text = other.text
+        face = other.face
         look = other.look
         hidesText = other.hidesText
         super.init(layer: layer)
@@ -299,9 +312,9 @@ final class TextLayer: CALayer {
 
     override func draw(in context: CGContext) {
         drawBox(in: context)
-        if !hidesText {
-            NodeMeasurer.draw(text, style: look.textStyle, in: bounds, color: look.text.cgColor, context: context)
-        }
+        NodeMeasurer.draw(
+            face, style: look.textStyle, in: bounds, color: look.text.cgColor, showsText: !hidesText, image: image, context: context
+        )
     }
 
     /// The border is drawn inside the box, so it does not reach past the box the layout measured.
@@ -333,6 +346,49 @@ final class TextLayer: CALayer {
             context.setLineWidth(look.borderWidth)
             context.strokePath()
         }
+    }
+}
+
+/// How many nodes a folded node hides, in a capsule of the color that flowed to it.
+final class FoldBadgeLayer: CALayer {
+    let count: Int
+    let color: RGBAColor
+
+    init(count: Int, color: RGBAColor, frame: CGRect) {
+        self.count = count
+        self.color = color
+        super.init()
+        self.frame = frame
+        setNeedsDisplay()
+    }
+
+    override init(layer: Any) {
+        let other = layer as! FoldBadgeLayer
+        count = other.count
+        color = other.color
+        super.init(layer: layer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("FoldBadgeLayer is not decoded")
+    }
+
+    override func draw(in context: CGContext) {
+        let radius = bounds.height / 2
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.setFillColor(color.cgColor)
+        context.fillPath()
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "\(count)", attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): NodeMeasurer.font(TextFont(size: Canvas.badgeFontSize, weight: 600)),
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): RGBAColor.white.cgColor,
+        ]))
+        let glyphs = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        context.textMatrix = .identity
+        context.translateBy(x: bounds.midX - glyphs.midX, y: bounds.midY + glyphs.midY)
+        context.scaleBy(x: 1, y: -1)
+        context.textPosition = .zero
+        CTLineDraw(line, context)
     }
 }
 

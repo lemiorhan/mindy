@@ -14,7 +14,9 @@ anlamlarıyla kullanılıyor.
 
 ## Teknoloji
 
-- Native Swift. Paneller SwiftUI ile, tuval AppKit ve Core Animation ile yazılacak.
+- Native Swift. Paneller AppKit ile, tuval AppKit ve Core Animation ile
+  yazılacak. İlk karar paneller için SwiftUI'dı. Özellik paneli T10'da AppKit
+  ile yazıldı, ve 2026-12-03'te karar buna göre değişti.
 
 ## Görünüm
 
@@ -116,8 +118,9 @@ anlamlarıyla kullanılıyor.
   - Link çizmek için tek bir node seçilir, Map > Draw Link'ten sonra hedef
     node'a tıklanır.
   - Esc, süren bir sürüklemeyi ve link çizmeyi iptal eder.
-  - Map menüsünde Central Node, Fold, Unpin, Draw Link ve Structural Link
-    var. Bunların kısayolu yok.
+  - Map menüsünde Central Node, Fold, Unpin, Marker, Insert Image…, Remove
+    Image, Open Web Address, Layout, Balanced Map, Draw Link ve Structural
+    Link var. Bunların kısayolu yok.
   - Dizinin en üstünde ve en altında da birer sıra çizgisi var.
   - Birden çok yapı link'i alan node bir sıra çizgisine bırakılınca eski
     sabit yerinde kalır.
@@ -126,7 +129,13 @@ anlamlarıyla kullanılıyor.
   - Sürükleme fare 3 ekran noktası gidince başlar. Bir link'in 4 ekran
     noktası yakınına tıklamak o link'i seçer.
 - Resim, web adresi, not, marker ve kısmi biçim (bir kelimeyi kalın ya da
-  renkli yapmak gibi) düzenlenebilecek.
+  renkli yapmak gibi) düzenlenebilecek. Ayrıntıları (2026-12-03):
+  - Not ve web adresi özellik panelinde yazılır.
+  - Eklenen resmin uzun kenarı 320 noktadan büyükse resim küçültülür.
+  - Başlık düzenlenirken Format menüsü kullanılır. Menüde sadece bir run'ın
+    tutabildiği öğeler var: Show Fonts, Bold, Italic, Underline,
+    Strikethrough, Larger, Smaller ve Show Colors.
+  - Katlama rozetine tıklamak node'u açar.
 
 ## Yerleşim
 
@@ -168,8 +177,12 @@ anlamlarıyla kullanılıyor.
 - Hem yeni XMind formatı (`content.json`) hem de XMind 8 formatı (`content.xml`)
   okunacak.
 - Şunlar içe aktarılacak: node metni, node başına stil ve renkler, temalar,
-  serbest node'lar, oklar, dosyada yazılı konumlar, resimler, katlanmış dallar,
-  başlıktaki kısmi biçim, web adresleri, notlar ve marker'lar.
+  serbest node'lar, oklar, XMind'ın kullandığı konumlar, resimler, katlanmış
+  dallar, başlıktaki kısmi biçim, web adresleri, notlar ve marker'lar.
+- XMind dosyada yazılı konumların çoğunu kullanmıyor, açarken yeniden
+  hesaplıyor. Kullandıkları merkez node'un, serbest node'ların, ve sayfasında
+  serbest konum açık olan ana node'ların konumları. Mindy de sadece bunları
+  okur. Ötekiler okunmaz ve rapora da girmez (2026-12-03).
 - XMind'daki kavramlar şöyle karşılanacak:
   - Üst-alt ilişkisi yapı link'i olacak. Alt node'ların XMind'daki sırası
     korunacak.

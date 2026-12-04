@@ -26,6 +26,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     private var drag: Drag?
     /// The node a link being drawn starts from. The next click on a node ends it there.
     private var linkSource: NodeID?
+    /// The second click of a double click on a fold badge finds the badge gone, and
+    /// must not add a node or edit one there.
+    private var unfoldedByLastClick = false
     /// Kept by the layer that draws it, so accessibility reports what the canvas shows.
     private var selection: Set<NodeID> {
         get { content.selection }
@@ -75,8 +78,14 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     private struct Editor {
         let node: NodeID
         let textView: NSTextView
+        /// The node's font and text color, which a run's format is over.
+        let font: TextFont
+        let color: RGBAColor
         var hasChanged = false
     }
+
+    /// Each run in the editor carries the format it was drawn in, which `reading` needs.
+    private static let drawnFormat = NSAttributedString.Key("MindyDrawnFormat")
 
     init(map: MindMap, document: MindMapDocument) {
         self.document = document
@@ -389,6 +398,66 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Adds the marker to every selected node, or removes it when they all have it.
+    @objc func chooseMarker(_ sender: NSMenuItem) {
+        let marker = Marker.all[sender.tag]
+        let nodes = selection
+        guard !nodes.isEmpty else { return NSSound.beep() }
+        let remove = nodes.allSatisfy { canvas.map.nodes[$0]!.markers.contains(marker) }
+        edit(remove ? "Remove Marker" : "Add Marker") { map in
+            for id in nodes where map.nodes[id]!.markers.contains(marker) == remove {
+                map.toggleMarker(marker, of: id)
+            }
+        }
+    }
+
+    static let largestInsertedImage: CGFloat = 320
+
+    @objc func insertImage(_ sender: Any?) {
+        guard let node = onlySelected, let window else { return NSSound.beep() }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            guard let data = try? Data(contentsOf: url), let image = NodeImage(data: data, maxSide: Self.largestInsertedImage) else {
+                let alert = NSAlert()
+                alert.messageText = "\u{201C}\(url.lastPathComponent)\u{201D} is not an image Mindy can read."
+                alert.beginSheetModal(for: window)
+                return
+            }
+            edit("Insert Image") { map in
+                map.setImage(image, of: node)
+            }
+        }
+    }
+
+    @objc func removeImage(_ sender: Any?) {
+        let nodes = selection.filter { canvas.map.nodes[$0]?.image != nil }
+        guard !nodes.isEmpty else { return NSSound.beep() }
+        edit("Remove Image") { map in
+            for id in nodes {
+                map.setImage(nil, of: id)
+            }
+        }
+    }
+
+    @objc func openWebAddress(_ sender: Any?) {
+        guard let node = onlySelected.flatMap({ canvas.map.nodes[$0] }), let address = node.webAddress,
+              let url = URL(string: address)
+        else {
+            return NSSound.beep()
+        }
+        if !node.webAddressOpensWithoutAsking {
+            let alert = NSAlert()
+            alert.messageText = "This address is not a web page. Open it anyway?"
+            alert.informativeText = address
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Open")
+            guard alert.runModal() == .alertSecondButtonReturn else { return }
+        }
+        NSWorkspace.shared.open(url)
+    }
+
     @objc func unpinSelection(_ sender: Any?) {
         let nodes = unpinnable
         guard !nodes.isEmpty else { return NSSound.beep() }
@@ -468,6 +537,18 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
             return !nodes.isEmpty
         case #selector(unpinSelection(_:)):
             return !unpinnable.isEmpty
+        case #selector(toggleStrikethrough(_:)):
+            return editor != nil
+        case #selector(chooseMarker(_:)):
+            let marker = Marker.all[item.tag]
+            item.state = !nodes.isEmpty && nodes.allSatisfy { $0.markers.contains(marker) } ? .on : .off
+            return !nodes.isEmpty
+        case #selector(insertImage(_:)):
+            return onlySelected != nil
+        case #selector(removeImage(_:)):
+            return nodes.contains { $0.image != nil }
+        case #selector(openWebAddress(_:)):
+            return onlySelected.flatMap { canvas.map.nodes[$0]?.webAddress } != nil
         case #selector(startDrawingLink(_:)):
             return onlySelected != nil
         case #selector(toggleStructural(_:)):
@@ -494,26 +575,34 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         endEditing()
         guard let area = content.textArea(of: id) else { return }
         let textView = NSTextView(frame: .zero)
-        textView.isRichText = false
+        textView.isRichText = true
+        textView.importsGraphics = false
         textView.allowsUndo = false
         textView.drawsBackground = false
         textView.isVerticallyResizable = false
-        textView.font = area.font as NSFont
-        textView.textColor = NSColor(cgColor: area.color)
-        textView.insertionPointColor = NSColor(cgColor: area.color) ?? .textColor
-        textView.alignment = switch area.alignment {
-        case .left: .left
-        case .center: .center
-        case .right: .right
-        }
+        textView.insertionPointColor = NSColor(area.color)
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
-        textView.string = canvas.map.nodes[id]!.title
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = switch area.alignment {
+        case .left: .left
+        case .center: .center
+        case .right: .right
+        }
+        let node = canvas.map.nodes[id]!
+        let runs = node.titleRuns.isEmpty ? [TitleRun(text: node.title)] : node.titleRuns
+        let attributes = { (format: TextFormat) in
+            Self.attributes(of: format, over: area.font, color: area.color, paragraph: paragraph)
+        }
+        textView.textStorage?.setAttributedString(runs.reduce(into: NSMutableAttributedString()) { title, run in
+            title.append(NSAttributedString(string: run.text, attributes: attributes(run.format)))
+        })
+        textView.typingAttributes = attributes(runs[0].format)
         textView.delegate = self
         addSubview(textView)
-        editor = Editor(node: id, textView: textView)
+        editor = Editor(node: id, textView: textView, font: area.font, color: area.color)
         content.editing = id
         placeEditor()
         window?.makeFirstResponder(textView)
@@ -542,10 +631,68 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         }
     }
 
+    private static func attributes(
+        of format: TextFormat, over font: TextFont, color: RGBAColor, paragraph: NSParagraphStyle
+    ) -> [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: NodeMeasurer.font(format.font(over: font)) as NSFont,
+            .foregroundColor: NSColor(format.color ?? color),
+            .paragraphStyle: paragraph,
+            drawnFormat: format,
+        ]
+        if format.underline == true {
+            attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
+        if format.strikethrough == true {
+            attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
+        }
+        return attributes
+    }
+
+    /// Text pasted from elsewhere carries no drawn format, and is read as it shows.
+    private func editedRuns(_ editor: Editor) -> [TitleRun] {
+        let storage = editor.textView.textStorage!
+        var runs: [TitleRun] = []
+        storage.enumerateAttributes(in: NSRange(location: 0, length: storage.length)) { attributes, range, _ in
+            let drawn = attributes[Self.drawnFormat] as? TextFormat ?? TextFormat()
+            let font = attributes[.font] as? NSFont ?? NodeMeasurer.font(drawn.font(over: editor.font)) as NSFont
+            let text = storage.attributedSubstring(from: range).string
+            let format = drawn.reading(
+                font: font as CTFont, text: text,
+                color: (attributes[.foregroundColor] as? NSColor).flatMap(RGBAColor.init) ?? editor.color,
+                underline: (attributes[.underlineStyle] as? Int ?? 0) != 0,
+                strikethrough: (attributes[.strikethroughStyle] as? Int ?? 0) != 0,
+                over: editor.font, textColor: editor.color
+            )
+            runs.append(TitleRun(text: text, format: format))
+        }
+        return runs
+    }
+
+    /// Strikes the selected text through, or clears it when the selection starts struck.
+    @objc func toggleStrikethrough(_ sender: Any?) {
+        guard let textView = editor?.textView else { return NSSound.beep() }
+        let range = textView.selectedRange()
+        guard range.length > 0 else {
+            let struck = (textView.typingAttributes[.strikethroughStyle] as? Int ?? 0) != 0
+            textView.typingAttributes[.strikethroughStyle] = struck ? nil : NSUnderlineStyle.single.rawValue
+            return
+        }
+        let storage = textView.textStorage!
+        let struck = (storage.attribute(.strikethroughStyle, at: range.location, effectiveRange: nil) as? Int ?? 0) != 0
+        guard textView.shouldChangeText(in: range, replacementString: nil) else { return }
+        if struck {
+            storage.removeAttribute(.strikethroughStyle, range: range)
+        } else {
+            storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+        }
+        textView.didChangeText()
+    }
+
     func textDidChange(_ notification: Notification) {
         guard let editor, let document else { return }
         var map = canvas.map
-        map.setTitle(editor.textView.string, of: editor.node)
+        map.setTitle(editedRuns(editor), of: editor.node)
         if editor.hasChanged {
             document.amend(to: map, named: "Typing")
         } else {
@@ -625,6 +772,17 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     override func mouseDown(with event: NSEvent) {
         endEditing()
         let point = canvasPoint(of: event)
+        if event.clickCount > 1, unfoldedByLastClick {
+            return
+        }
+        unfoldedByLastClick = false
+        if linkSource == nil, let folded = canvas.foldBadge(at: point) {
+            unfoldedByLastClick = true
+            edit("Unfold") { map in
+                map.setFolded(false, node: folded)
+            }
+            return
+        }
         let hit = canvas.node(at: point)
         if let source = linkSource {
             endLinking()

@@ -67,6 +67,13 @@ public struct Arrowhead: Equatable, Sendable {
     public var corner2: CGPoint
 }
 
+/// Next to a folded node, on the side its targets would be, with how many nodes the
+/// folding hides under it. Clicking it unfolds the node.
+public struct FoldBadge: Equatable, Sendable {
+    public var frame: CGRect
+    public var hiddenCount: Int
+}
+
 /// Where everything the canvas shows sits, with y growing downward. Nodes the
 /// folding hides have no box, and a link is drawn only when both its ends have one.
 public struct Canvas: Sendable {
@@ -76,6 +83,11 @@ public struct Canvas: Sendable {
     /// XMind's own default, from its renderer. Before it, XMind tries a curve of its
     /// own for a relationship without control points; Mindy does not.
     static let defaultControlPoint = ControlPoint.polar(amount: 0.33, angle: .pi / 6)
+    static let badgeHeight: CGFloat = 16
+    static let badgeGap: CGFloat = 4
+    static let badgeFontSize: Double = 10
+    /// What each digit after the first adds to a badge's width.
+    static let badgeDigitWidth: CGFloat = 6
 
     public let map: MindMap
     public let looks: Looks
@@ -86,7 +98,9 @@ public struct Canvas: Sendable {
     /// At the target end, and at the source end the same way round.
     public let arrowheads: [LinkID: Arrowhead]
     public let sourceArrowheads: [LinkID: Arrowhead]
-    /// Holds every box, center title and curve. Null when the map is empty.
+    /// Only for a folded node that hides at least one node.
+    public let foldBadges: [NodeID: FoldBadge]
+    /// Holds every box, center title, curve and fold badge. Null when the map is empty.
     public let bounds: CGRect
     /// Later nodes are drawn over earlier ones.
     let order: [NodeID]
@@ -139,7 +153,8 @@ public struct Canvas: Sendable {
                 )
             }
         }
-        var bounds = (Array(boxes.values) + Array(centerTitles.values)).reduce(CGRect.null) { $0.union($1) }
+        let foldBadges = Self.foldBadges(map, boxes: boxes, arrangement: arrangement)
+        var bounds = (Array(boxes.values) + Array(centerTitles.values) + foldBadges.values.map(\.frame)).reduce(CGRect.null) { $0.union($1) }
         for curve in Array(structuralLinks.values) + Array(relationshipLinks.values) {
             bounds = bounds.union(curve.hull)
         }
@@ -151,6 +166,7 @@ public struct Canvas: Sendable {
         self.relationshipLinks = relationshipLinks
         self.arrowheads = arrowheads
         self.sourceArrowheads = sourceArrowheads
+        self.foldBadges = foldBadges
         self.bounds = bounds
         order = boxes.keys.sorted { $0.value < $1.value }
         downward = arrangement.downward
@@ -159,6 +175,47 @@ public struct Canvas: Sendable {
     /// The node drawn on top at `point`.
     public func node(at point: CGPoint) -> NodeID? {
         order.last(where: { boxes[$0]!.contains(point) })
+    }
+
+    /// The folded node whose badge is at `point`.
+    public func foldBadge(at point: CGPoint) -> NodeID? {
+        order.last(where: { foldBadges[$0]?.frame.contains(point) == true })
+    }
+
+    /// A node's targets go below it when its layout grows down, to the side it sits on
+    /// from its source, and otherwise the way its own layout grows: right for a map.
+    private static func foldBadges(_ map: MindMap, boxes: [NodeID: CGRect], arrangement: Arrangement) -> [NodeID: FoldBadge] {
+        let folded = map.nodes.values.filter { $0.isFolded && boxes[$0.id] != nil }
+        guard !folded.isEmpty else { return [:] }
+        let hidden = map.hiddenNodes()
+        var targets: [NodeID: [NodeID]] = [:]
+        for link in map.links where link.isStructural {
+            targets[link.source, default: []].append(link.target)
+        }
+        var badges: [NodeID: FoldBadge] = [:]
+        for node in folded {
+            var under: Set<NodeID> = []
+            var pending = targets[node.id] ?? []
+            while let id = pending.popLast() {
+                if hidden.contains(id), under.insert(id).inserted {
+                    pending += targets[id] ?? []
+                }
+            }
+            guard !under.isEmpty else { continue }
+            let box = boxes[node.id]!
+            let size = CGSize(width: badgeHeight + CGFloat(String(under.count).count - 1) * badgeDigitWidth, height: badgeHeight)
+            let source = map.structuralSources(of: node.id).lazy.compactMap { boxes[$0] }.first
+            let origin: CGPoint
+            if arrangement.downward.contains(node.id) {
+                origin = CGPoint(x: box.midX - size.width / 2, y: box.maxY + badgeGap)
+            } else if source.map({ box.midX < $0.midX }) ?? (map.layout(of: node.id, places: arrangement.places).growth == .left) {
+                origin = CGPoint(x: box.minX - badgeGap - size.width, y: box.midY - size.height / 2)
+            } else {
+                origin = CGPoint(x: box.maxX + badgeGap, y: box.midY - size.height / 2)
+            }
+            badges[node.id] = FoldBadge(frame: CGRect(origin: origin, size: size), hiddenCount: under.count)
+        }
+        return badges
     }
 
     /// From the side of the source that faces the target to the near side of the target.

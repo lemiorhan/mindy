@@ -25,7 +25,7 @@ yüzden denetim, bu kararlardan gelen satırları kapsamıyor.
 - **İki parça.** `MindyCore` bir Swift package: model, kurallar, dosya formatı,
   XMind okuyucuları ve yerleşim. AppKit'e bağımlı değil, metin ölçmek için
   CoreText kullanır. `Mindy` ise app target'ı: AppKit ve Core Animation ile
-  tuval, SwiftUI ile paneller (`NSHostingView`), doküman yönetimi için
+  tuval, AppKit ile paneller (`docs/kararlar.md`, "Teknoloji"), doküman yönetimi için
   `NSDocument`. Neden: kuralların ve içe aktarmanın tamamı `swift test` ile, UI
   açmadan test edilebilsin.
 - **App projesi XcodeGen ile üretilir.** `.xcodeproj` repo'ya girmez. Neden:
@@ -127,9 +127,10 @@ formatı yazmak demek.
   iki eksende farklı ölçek veriyor (1.16 ve 0.84). d'de iki kutu neredeyse
   aynı boyda, o yüzden d bu iki okumayı ayıramıyor. Ama ortadan ortaya
   okumayla uyumlu (0.98). Ölçen script repo'da değil. Yapı link'i alan
-  node'ların `position`'ı hâlâ açık (T11).
-- `notes`, `image`, `markers`, `attributedTitle` alanlarının yapısı (T11)
-- XMind 8 dosyalarındaki `styles.xml`'in yapısı (T11)
+  node'ların `position`'ı T11'de kapandı (T11, "Yapılan").
+- `notes`, `image`, `markers`, `attributedTitle` alanlarının yapısı, ve XMind
+  8'deki `styles.xml`'in yapısı T11'de kapandı. Okuyucunun beklediği yapı
+  `XMindContentTests.swift` ve `XMind8Tests.swift`'te elle yazılı.
 - Tema alanlarının (`theme`, `multi-line-colors`, `color-list`) renklere
   nasıl çevrildiği (T10)
 - Thumbnail'ın her zaman ilk sayfayı mı, yoksa kaydedildiği anda açık olan
@@ -792,6 +793,108 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
   seçici ve metin içi biçim.
 - `EVAL test=arşiv kontrat testi artık eski formatı da kapsıyor; ayrıca atlanan
   bir özellik taşıyan fixture rapora düşüyor`
+
+#### Yapılan (2026-12-03)
+
+- T6'nın "Karşılaştırmanın sonucu" listesinden 4. madde kapandı. Katlı
+  node'lar `branch: folded`'dan okunuyor. Katlı node'un yanında, gizlediği
+  node sayısını gösteren katlama rozeti var. Rozete tıklamak node'u açıyor.
+- Modele resim, web adresi, not, marker ve kısmi biçim eklendi. .mindy
+  formatı bunları taşıyor. Resmin byte'ları zip'te `images/<sha256>` adıyla
+  duruyor.
+- XMind 8 dosyaları okunuyor. `XMind8.swift`, `content.xml`'i ve
+  `styles.xml`'i bugünkü XMind'ın `content.json` şekline çeviriyor. Çeviri
+  XMind'ın kendi çeviricisini izliyor (Xmind.app, `app.asar`,
+  `renderer/3310.js`). İki format da sonra aynı okuyucudan geçiyor.
+- XML 1.0'ın yasakladığı kontrol karakteri referansları okunmadan siliniyor.
+  Arşivde bir XMind 8 dosyası `&#0;` yüzünden XML olarak okunamıyordu.
+- Güvenlik: `XMLDocument` varsayılan ayarıyla dış entity'leri yüklüyor. Yani
+  bir .xmind dosyası Mindy'ye diskten ya da ağdan başka bir şey okutabilirdi.
+  Okuyucu XML'i `.nodeLoadExternalEntitiesNever` ile açıyor.
+  `XMind8Tests.swift`, `anExternalEntityIsNotLoaded` bunu pinliyor.
+- Güvenlik: web adresi haritayı yazan kişiden geliyor. `file:` ya da bir
+  app'in kendi adresi tek tıkla bir app başlatabilir. Map > Open Web Address
+  sadece http, https ve mailto adreslerini doğrudan açıyor. Ötekiler için
+  adresin tamamını gösterip soruyor. Kuralı `Node.webAddressOpensWithoutAsking`
+  tutuyor, ve `XMindContentTests.swift`'te
+  `onlyAWebPageOrAMailAddressReadFromAFileOpensWithoutAsking` pinliyor.
+- İçe aktarma raporu dışlayarak sayıyor. Okuyucunun okuduğu ve etkisiz
+  olduğu bilinen alanların dışındaki her alan, ve tanınmayan her eklenti
+  rapora giriyor. Rapor boş değilse app dosyayı açınca bir sheet gösteriyor.
+- Yapı link'i alan node'un `position`'ını XMind tek bir durumda kullanıyor:
+  sayfanın `topicPositioning`'i `free` ise ve node ana node ise. Konum merkez
+  node'un ortasına göre ofset. Kaynak `renderer/1857.js`,
+  `allowsMainTopicFreePositioning` ve `isFreePositioningEnabled`. Okuyucu da
+  sadece bunu okuyor, node sabit geliyor. Öteki konumlar okunmuyor ve rapora
+  girmiyor, çünkü XMind de onları çizmiyor. 2026-12-03'teki arşiv
+  taramasında bu durumu tutan node yoktu. Tarayan script repo'da değil.
+- Kısmi biçim, run'ların metni birleşince başlığı veriyorsa okunuyor.
+  Vermiyorsa XMind de düz başlığı çiziyor, okuyucu da run'ları atıyor.
+- Boş başlıklı bir ilişki link'i rapora girmiyor. Başlığı dolu olan giriyor,
+  çünkü Mindy ilişki link'inin başlığını okumuyor.
+- Not düz metin olarak okunuyor. Biçimi olan notun biçimi rapora giriyor.
+- Düzenleme:
+  - Resim Map > Insert Image… ile ekleniyor. Uzun kenarı 320 noktadan
+    büyükse küçültülüyor. Map > Remove Image kaldırıyor.
+  - Marker Map > Marker alt menüsünden seçiliyor. Node'ların hepsinde varsa
+    aynı seçim kaldırıyor.
+  - Web adresi ve not özellik panelinde yazılıyor. Map > Open Web Address
+    adresi tarayıcıda açıyor.
+  - Başlık düzenlenirken Format menüsü seçili metnin biçimini değiştiriyor.
+    Menü AppKit'in font menüsünden sadece bir run'ın tutabildiği öğeleri
+    alıyor, bir de Strikethrough ekliyor. Kerning, ligature ve baseline gibi
+    öğeler alınmadı.
+  - Editör her run'ı çizildiği biçimle açıyor. Kurulu olmayan bir yazı tipi
+    sistem fontuyla görünüyor, ama run sadece kalın yapılınca yazı tipi
+    kaybolmuyor (`TitleEditingTests.swift`).
+
+#### Bilinen farklar
+
+- Fixture'lar T11'in anonimleştirme script'iyle yeniden üretildi. 01–03
+  yenilendi, 04–07 yeni. Hepsi 2026-12-03'te onaylanıp repo'ya girdi.
+- fixture-03'te dört node çifti üst üste biniyor. T10'un kodu aynı
+  fixture'da aynı çiftleri veriyor. Yani çakışma T11'den önce de vardı.
+  Sebebi bulunmadı. Fixture'ların çakışma testi aynı ağacın içine ve iki
+  merkez node'un ağaçlarının arasına bakıyor, ve fixture-03'te geçiyor. Yani
+  çiftler büyük ihtimalle bir serbest node'un ağacıyla başka bir ağacın
+  arasında. Bu bir çıkarım, çiftler tek tek kontrol edilmedi.
+- fixture-06 bir XMind 8 haritası. Mindy bazı yazıları XMind 8'in
+  thumbnail'ındakinden büyük çiziyor, ve bu yüzden bazı node'lar üst üste
+  biniyor. Sebep doğrulanmadı.
+- Özellik paneli T10'dan beri AppKit ile yazılı. Karar dosyası paneller için
+  SwiftUI diyordu. 2026-12-03'te karar AppKit oldu.
+- Anonimleştirme script'i sayfanın `compactLayoutModeLevel` ayarını içerik
+  sanıp sahte bir metinle değiştiriyor. Bu yüzden orijinalinde "Compact
+  layout" raporlanan bir harita, fixture'ında raporlanmayabilir. Script'in
+  izin listesine bu alan eklenmedi.
+- Okuyucu sayfa eklentilerinden `org.xmind.ui.skeleton.structure.style` ve
+  `org.xmind.ui.extended-style`'ı rapora koymuyor. İlki her seviyenin hangi
+  yerleşimle başladığını, ikincisi seviye başına stilleri tutuyor.
+  fixture-05'te ikincisinin bütün seviyeleri boş. XMind'ın ilkini Mindy'nin
+  yerleşiminden farklı çizip çizmediği doğrulanmadı.
+
+#### Ölçümler (2026-12-03)
+
+- Kabul testi (`LayoutAcceptanceTests`) tek başına koşunca geçti.
+- `UndoCostTests` iki koşuda saklanan her adım için 1585 ve 1569 KiB verdi.
+  T8'de bu 888–1020 KiB idi. Tab'ın kopyalaması 0,47 ms, T8'de 0,13–0,22
+  ms idi. İkisi de debug build.
+- Artış T11'den gelmiyor. T10'un commit'inde (45ca6b4) aynı test iki koşuda
+  1586 ve 1572 KiB, Tab için 0,43 ve 0,44 ms verdi. Artışın T9'dan mı
+  T10'dan mı geldiği ölçülmedi.
+
+#### Testler
+
+- `EVAL test=MindyCore/Tests/MindyCoreTests/XMindReaderTests.swift`. Arşiv
+  kontrat testi iki formatı da okuyor, ve listesinde en az bir XMind 8
+  dosyası olması şart. `aFixturesImportReportNamesWhatWasLeftOutAndHowOften`
+  fixture-05'in ve fixture-06'nın raporunu, fixture'ların içinden elle
+  okunmuş değerlerle karşılaştırıyor.
+- `XMind8Tests.swift`: çevirici, dış entity'ler ve okunamayan XML.
+- `TitleEditingTests.swift`: editörün gösterdiği biçimin run'a geri
+  okunması.
+- UI: `MindyUITests/ContentTests.swift`, ve `EditingTests.swift`'te
+  `testClickingAFoldBadgeUnfoldsItsNode`.
 
 ### T12. Gezinme
 

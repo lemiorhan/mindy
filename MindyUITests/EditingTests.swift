@@ -194,6 +194,30 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(Set(links.map { "\($0.source)>\($0.target) \($0.isStructural)" }), ["\(root)>\(one) false", "\(one)>\(deep) true"])
     }
 
+    /// The badge sits 4 points right of a folded main node on the right, and is 16
+    /// points wide, so at zoom 1 its middle is 12 points past the node's right edge.
+    @MainActor
+    func testClickingAFoldBadgeUnfoldsItsNode() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        let labels = { canvas.descendants(matching: .layoutItem).allElementsBoundByIndex.map(\.label).sorted() }
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("root")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("one")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("deep")
+        app.typeKey(.escape, modifierFlags: [])
+        let one = canvas.descendants(matching: .layoutItem)["one"]
+        one.click()
+        choose("Fold", in: app)
+        XCTAssertEqual(labels(), ["one", "root"])
+
+        one.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 12, dy: 0)).click()
+        XCTAssertEqual(labels(), ["deep", "one", "root"])
+    }
+
     /// Dropped just above its sibling, a node goes before it in its source's order.
     /// Dropped away from its siblings, it stays where it was dropped, until Unpin hands
     /// it back to the layout.

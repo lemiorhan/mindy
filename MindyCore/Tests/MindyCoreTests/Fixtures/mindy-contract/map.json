@@ -155,15 +155,49 @@
         "x" : -300,
         "y" : 120
       },
-      "title" : "Free / later"
+      "title" : "Free / later",
+      "titleRuns" : [
+        {
+          "text" : "Free / "
+        },
+        {
+          "format" : {
+            "color" : {
+              "alpha" : 1,
+              "blue" : 0.2,
+              "green" : 0.1,
+              "red" : 0.8
+            },
+            "fontFamily" : "Courier",
+            "fontSize" : 20,
+            "fontWeight" : 700,
+            "italic" : true,
+            "strikethrough" : true,
+            "underline" : true
+          },
+          "text" : "later"
+        }
+      ]
     },
     {
       "id" : 9,
+      "image" : {
+        "file" : "images/d5f988fdb666d0608066d2ac14b6188c1bb850dc9e36854c47a3abc6fc73cddd",
+        "height" : 12.5,
+        "width" : 24
+      },
+      "markers" : [
+        "priority-2",
+        "task-half",
+        "flag-dark-blue"
+      ],
+      "note" : "Ask Ayşe\nthen ship",
       "position" : {
         "x" : 10,
         "y" : 400
       },
-      "title" : "Shared"
+      "title" : "Shared",
+      "webAddress" : "https://example.com/a/b?c=d"
     }
   ],
   "themes" : [

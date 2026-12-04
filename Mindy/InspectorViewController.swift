@@ -2,10 +2,11 @@ import AppKit
 import MindyCore
 
 /// The window's inspector: the colors of the selected nodes and links, the map's
-/// background, and the themes of the map and of the selected centers and free nodes.
+/// background, the themes of the map and of the selected centers and free nodes, and
+/// the web address and note of a single selected node.
 /// A field shows what is drawn, so a node without a fill of its own shows its theme's.
 @MainActor
-final class InspectorViewController: NSViewController {
+final class InspectorViewController: NSViewController, NSTextViewDelegate {
     enum Field: String, CaseIterable {
         case color, fill, text, border, link, background
 
@@ -46,6 +47,9 @@ final class InspectorViewController: NSViewController {
     private let nodeTheme = NSPopUpButton()
     private lazy var saveTheme = button("Save to Library", "saveTheme", #selector(saveMapThemeToLibrary(_:)))
     private lazy var removeTheme = button("Remove from Library", "removeTheme", #selector(removeMapThemeFromLibrary(_:)))
+    private let webAddress = NSTextField(string: "")
+    private let noteScroll = NSTextView.scrollableTextView()
+    private var note: NSTextView { noteScroll.documentView as! NSTextView }
 
     override func loadView() {
         let grid = NSGridView()
@@ -60,6 +64,8 @@ final class InspectorViewController: NSViewController {
         for field in [Field.color, .fill, .text, .border, .link] {
             grid.addRow(with: [label(field.title), colorRow(field)])
         }
+        grid.addRow(with: [label("Web Address"), webAddressField()])
+        grid.addRow(with: [label("Note"), noteView()])
         for index in [0, 4] {
             grid.row(at: index).topPadding = index == 0 ? 0 : 12
             grid.cell(atColumnIndex: 0, rowIndex: index).contentView.map { ($0 as? NSTextField)?.font = .boldSystemFont(ofSize: 0) }
@@ -123,6 +129,29 @@ final class InspectorViewController: NSViewController {
         return stack
     }
 
+    /// Applied on Return and when the field loses the keyboard.
+    private func webAddressField() -> NSView {
+        webAddress.setAccessibilityIdentifier("webAddress")
+        webAddress.placeholderString = "None"
+        webAddress.target = self
+        webAddress.action = #selector(webAddressEntered(_:))
+        webAddress.cell?.sendsActionOnEndEditing = true
+        webAddress.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        return webAddress
+    }
+
+    /// Applied when the note loses the keyboard.
+    private func noteView() -> NSView {
+        note.setAccessibilityIdentifier("note")
+        note.isRichText = false
+        note.allowsUndo = true
+        note.delegate = self
+        noteScroll.borderType = .bezelBorder
+        noteScroll.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        noteScroll.heightAnchor.constraint(equalToConstant: 90).isActive = true
+        return noteScroll
+    }
+
     private func field(of control: NSView) -> Field? {
         rows.first { $0.value.well === control || $0.value.hex === control || $0.value.reset === control }?.key
     }
@@ -138,6 +167,15 @@ final class InspectorViewController: NSViewController {
             return
         }
         let (canvas, nodes, links) = canvasView.inspected
+        let single = nodes.count == 1 ? canvas.map.nodes[nodes.first!] : nil
+        if webAddress.currentEditor() == nil {
+            webAddress.stringValue = single?.webAddress ?? ""
+        }
+        webAddress.isEnabled = single != nil
+        if view.window?.firstResponder !== note {
+            note.string = single?.note ?? ""
+        }
+        note.isEditable = single != nil
         let looks = canvas.looks
         let nodeLooks = nodes.compactMap { looks.nodes[$0] }
         show(.one(looks.background), enabled: true, in: rows[.background]!)
@@ -279,6 +317,33 @@ final class InspectorViewController: NSViewController {
             case .background:
                 map.setBackground(color)
             }
+        }
+    }
+
+    private var selectedNode: NodeID? {
+        guard let nodes = canvasView?.inspected.nodes, nodes.count == 1 else { return nil }
+        return nodes.first
+    }
+
+    @objc private func webAddressEntered(_ sender: NSTextField) {
+        let address = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        commitToSelectedNode("Web Address", field: "webAddress") { map, node in
+            map.setWebAddress(address, of: node)
+        }
+    }
+
+    func textDidEndEditing(_ notification: Notification) {
+        guard notification.object as? NSTextView === note else { return }
+        let text = note.string
+        commitToSelectedNode("Note", field: "note") { map, node in
+            map.setNote(text, of: node)
+        }
+    }
+
+    private func commitToSelectedNode(_ name: String, field: String, _ change: (inout MindMap, NodeID) -> Void) {
+        guard let canvasView, let node = selectedNode else { return }
+        canvasView.editFromInspector(name, field: field, continuing: false) { map in
+            change(&map, node)
         }
     }
 

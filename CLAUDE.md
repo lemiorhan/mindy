@@ -75,6 +75,13 @@ xcodegen generate
   boştayken iki kez geçti. Sebebin bu olduğu doğrulanmadı. App öne
   getirilmeden açıldığında da (`open -g`) pencere açıyor. Yani sebep app'in
   öne gelmemesi değil.
+- UI testleri automation mode ister. Bu Mac'te onu açmak önceden kullanıcı
+  onayı istiyordu, ve Mac boştayken koşulan iki koşu test başlamadan
+  "Timed out while enabling automation mode" ile düştü. 2026-12-03'te
+  kullanıcı onayı kapattı
+  (`sudo automationmodetool enable-automationmode-without-authentication`).
+  Durumu `automationmodetool` yazar. Bir koşu yine bu hatayla düşerse önce
+  ona bak.
 
 ## Kod nerede
 
@@ -124,6 +131,14 @@ yazıldıkları task'ta bu adı alır.
 | Sabit node | `isPinned(_:)` |
 | Katlama | `Node.isFolded` |
 | Katlamanın gizlediği node'lar | `hiddenNodes()` |
+| Katlama rozeti | `FoldBadge`, `Canvas.foldBadges` |
+| Resim | `Node.image` (`NodeImage`) |
+| Web adresi | `Node.webAddress` |
+| Not | `Node.note` |
+| Marker | `Node.markers` (`Marker`) |
+| Kısmi biçim: run'lar ve her birinin biçimi | `Node.titleRuns` (`TitleRun`, `TextFormat`) |
+| Bir node'un kutusunda çizilenler: resim, marker'lar, başlık, ikonlar | `NodeFace` |
+| İçe aktarma raporu | `XMindImport.skipped` |
 | Renk akışı | `ColorFlow`, `colorFlow()` |
 | Renk akışında bir node'un ya da link'in rengi | `FlowColor` |
 | Node rengi | `Node.color` |

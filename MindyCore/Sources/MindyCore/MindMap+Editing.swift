@@ -145,8 +145,39 @@ extension MindMap {
         nodes[id]!.ownLayout = layout
     }
 
+    /// The whole title takes the node's format.
     public mutating func setTitle(_ title: String, of id: NodeID) {
         nodes[id]!.title = title
+        nodes[id]!.titleRuns = []
+    }
+
+    public mutating func setTitle(_ runs: [TitleRun], of id: NodeID) {
+        nodes[id]!.title = runs.map(\.text).joined()
+        nodes[id]!.titleRuns = TitleRun.normalized(runs)
+    }
+
+    public mutating func setImage(_ image: NodeImage?, of id: NodeID) {
+        nodes[id]!.image = image
+    }
+
+    /// An empty address removes it.
+    public mutating func setWebAddress(_ address: String?, of id: NodeID) {
+        nodes[id]!.webAddress = address?.isEmpty == false ? address : nil
+    }
+
+    /// An empty note removes it.
+    public mutating func setNote(_ note: String?, of id: NodeID) {
+        nodes[id]!.note = note?.isEmpty == false ? note : nil
+    }
+
+    /// A node has at most one marker of a family, so the marker replaces the node's
+    /// marker of its family. Adding the marker the node has removes it.
+    public mutating func toggleMarker(_ marker: Marker, of id: NodeID) {
+        let had = nodes[id]!.markers.contains(marker)
+        nodes[id]!.markers.removeAll { $0.family == marker.family }
+        if !had {
+            nodes[id]!.markers.append(marker)
+        }
     }
 
     public mutating func setStyle(_ style: NodeStyle, of id: NodeID) {

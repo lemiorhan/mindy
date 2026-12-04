@@ -101,6 +101,44 @@ ulaşılamayan node'ları gizlemek. Başka bir yoldan da ulaşılan node görün
 kalır.
 _Kullanma_: collapse, daraltma
 
+**Katlama rozeti**:
+Katlı bir node'un yanında, katlamanın onun altında gizlediği node'ların
+sayısı. Node'un yapı link'i verdiği node'ların gideceği taraftadır. Tıklanınca
+node açılır. Hiçbir node gizlemeyen katlı node'un rozeti yoktur.
+_Kullanma_: badge, sayaç
+
+## Node'un içeriği
+
+**Resim**:
+Bir node'un başlığının üstünde duran tek resim.
+_Kullanma_: image, görsel
+
+**Web adresi**:
+Bir node'a eklenen tek bir adres. Başlığın sağında bir küre ikonuyla görünür.
+Link değildir.
+_Kullanma_: href, hyperlink, bağlantı
+
+**Not**:
+Bir node'a eklenen düz metin. Başlığın sağında bir sayfa ikonuyla görünür.
+Özellik panelinde yazılır.
+_Kullanma_: notes, açıklama, yorum
+
+**Marker**:
+Başlığın solunda duran küçük işaret. Dört ailesi var: öncelik, görev, bayrak
+ve yıldız. Bir node'da her aileden en çok bir marker olur.
+_Kullanma_: ikon, etiket, label
+
+**Kısmi biçim**:
+Başlığın bir kısmının node'un yazısından farklı biçimi: yazı tipi, boyut,
+kalınlık, italik, renk, altı çizili ya da üstü çizili. Biçimi aynı olan her
+parçaya run denir. Başlığın tamamı node'un yazısındaysa kısmi biçim yoktur.
+_Kullanma_: rich text, zengin metin, attributed title
+
+**İçe aktarma raporu**:
+XMind dosyası açılınca bir kez çıkan liste. Dosyada olup Mindy'nin okumadığı
+her şeyi, dosyada kaç yerde geçtiğiyle yazar.
+_Kullanma_: uyarı, log
+
 ## Renk ve stil
 
 **Renk akışı**:

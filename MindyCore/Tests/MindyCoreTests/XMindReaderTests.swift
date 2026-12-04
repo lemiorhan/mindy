@@ -63,25 +63,38 @@ private let twoSheets = """
     ]
     """
 
+/// What tools/xmind_count.py counts in a file. An image or a marker the reader leaves
+/// out counts when the import report names it, so nothing goes missing without a trace.
 struct Counts: Decodable, Equatable, CustomStringConvertible {
     let nodes: Int
     let relationships: Int
     let freeNodes: Int
+    let folded: Int
+    let hidden: Int
+    let images: Int
+    let webAddresses: Int
+    let notes: Int
+    let markers: Int
 
-    init(nodes: Int, relationships: Int, freeNodes: Int) {
-        self.nodes = nodes
-        self.relationships = relationships
-        self.freeNodes = freeNodes
-    }
-
-    init(_ map: MindMap) {
-        nodes = map.nodes.count
+    init(_ result: XMindImport) {
+        let map = result.map
+        let nodes = map.nodes.values
+        self.nodes = nodes.count
         relationships = map.links.count { !$0.isStructural }
         freeNodes = map.nodes.keys.count { map.isFree($0) }
+        folded = nodes.count(where: \.isFolded)
+        hidden = map.hiddenNodes().count
+        let reportedImages = ["Images from the web", "Images missing from the file", "Images that can't be read"]
+        images = nodes.count { $0.image != nil } + reportedImages.reduce(0) { $0 + result.skipped[$1, default: 0] }
+        webAddresses = nodes.count { $0.webAddress != nil }
+        notes = nodes.count { $0.note != nil }
+        markers = nodes.reduce(0) { $0 + $1.markers.count }
+            + result.skipped.filter { $0.key.hasPrefix("Marker ") && $0.key != "Marker legend" }.values.reduce(0, +)
     }
 
     var description: String {
-        "\(nodes) nodes, \(relationships) relationships, \(freeNodes) free nodes"
+        "\(nodes) nodes, \(relationships) relationships, \(freeNodes) free, \(folded) folded, \(hidden) hidden, "
+            + "\(images) images, \(webAddresses) web addresses, \(notes) notes, \(markers) markers"
     }
 }
 
@@ -227,12 +240,6 @@ struct XMindReaderTests {
         let data = try xmind([(path: "metadata.json", text: "{}")])
         #expect(throws: XMindReadError.noContent) { try MindMap(xmind: data) }
         #expect(XMindReadError.noContent.message.contains("content.json"))
-    }
-
-    @Test func anXMind8FileIsRejectedWithItsReason() throws {
-        let data = try xmind([(path: "content.xml", text: "<xmap-content/>")])
-        #expect(throws: XMindReadError.xmind8) { try MindMap(xmind: data) }
-        #expect(XMindReadError.xmind8.message.contains("XMind 8"))
     }
 
     @Test func contentThatIsNotJSONIsRejectedWithItsReason() throws {
@@ -441,6 +448,34 @@ private func fixtures() throws -> URL {
 
 @Suite("XMind fixtures")
 struct XMindFixtureTests {
+    /// No fixture has an image or a marker the reader leaves out, so this file has both.
+    @Test func imagesAndMarkersTheReaderLeavesOutStillHaveTheCountsOfTheIndependentCounter() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mindy-counts-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let content = """
+            [{"id": "s", "title": "S", "rootTopic": {"id": "r", "title": "R", "children": {"attached": [
+              {"id": "a", "title": "A", "image": {"src": "xap:resources/gone.png"}, "markers": [{"markerId": "priority-1"}, {"markerId": "smiley-laugh"}]},
+              {"id": "b", "title": "B", "image": {"src": "https://example.com/b.png"}}]}}}]
+            """
+        let data = try archive(["content.json": Data(content.utf8)])
+        try data.write(to: folder.appending(path: "left-out.xmind"))
+        let expected = try #require(try runCounter(on: folder)["left-out.xmind"])
+        let counts = Counts(try XMindImport(data: data))
+        #expect(counts == expected)
+        #expect((counts.images, counts.markers) == (2, 2))
+    }
+
+    /// The expected reports were read from the fixtures' content by hand, not from the
+    /// reader. In fixture-05, two topics set `notesDisplay` and ten carry the numbering
+    /// extension. fixture-06 is XMind 8, and none of its 21 relationships has a title.
+    @Test func aFixturesImportReportNamesWhatWasLeftOutAndHowOften() throws {
+        let folder = try fixtures()
+        let report = { (name: String) in try XMindImport(data: Data(contentsOf: folder.appending(path: name))).skipped }
+        #expect(try report("fixture-05.xmind") == ["Notes shown in the node": 2, "Numbering": 10])
+        #expect(try report("fixture-06.xmind") == [:])
+    }
+
     @Test func everyFixtureHasTheCountsTheIndependentCounterWroteForIt() throws {
         let folder = try fixtures()
         let expected = try JSONDecoder().decode(
@@ -450,9 +485,9 @@ struct XMindFixtureTests {
         #expect(!files.isEmpty)
         #expect(Set(files) == Set(expected.keys))
         for (name, counts) in expected.sorted(by: { $0.key < $1.key }) {
-            let map = try MindMap(xmind: Data(contentsOf: folder.appending(path: name)))
-            #expect(Counts(map) == counts, "\(name)")
-            #expect(brokenInvariants(map) == [], "\(name)")
+            let result = try XMindImport(data: Data(contentsOf: folder.appending(path: name)))
+            #expect(Counts(result) == counts, "\(name)")
+            #expect(brokenInvariants(result.map) == [], "\(name)")
         }
     }
 
@@ -523,13 +558,22 @@ private func runCounter(on directory: URL) throws -> [String: Counts] {
     return Dictionary(uniqueKeysWithValues: counts.map { ($0.key.precomposedStringWithCanonicalMapping, $0.value) })
 }
 
-/// Lists the files the counter should list, without asking the counter.
 func newFormatFiles(in directory: URL) throws -> Set<String> {
+    try xmindFiles(in: directory) { $0["content.json"] != nil }
+}
+
+/// Lists the files the counter should list, without asking the counter: those with a
+/// content.json and the XMind 8 files, which have only a content.xml.
+func xmindFiles(in directory: URL) throws -> Set<String> {
+    try xmindFiles(in: directory) { $0["content.json"] != nil || $0["content.xml"] != nil }
+}
+
+private func xmindFiles(in directory: URL, where holds: (Archive) -> Bool) throws -> Set<String> {
     let enumerator = try #require(FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil))
     var paths: Set<String> = []
     for case let url as URL in enumerator
     where url.pathExtension == "xmind" && !url.lastPathComponent.contains("conflicted copy") {
-        guard let archive = try? Archive(url: url, accessMode: .read), archive["content.json"] != nil else { continue }
+        guard let archive = try? Archive(url: url, accessMode: .read), holds(archive) else { continue }
         paths.insert(relativePath(of: url, in: directory))
     }
     return paths
@@ -538,11 +582,12 @@ func newFormatFiles(in directory: URL) throws -> Set<String> {
 @Suite("XMind archive contract")
 struct XMindArchiveContractTests {
     @Test(.enabled(if: archivePath != nil, "Set MINDY_XMIND_ARCHIVE to the XMind archive folder"))
-    func everyNewFormatFileInTheArchiveHasTheCountsOfTheIndependentCounter() throws {
+    func everyFileInTheArchiveHasTheCountsOfTheIndependentCounter() throws {
         let archive = URL(filePath: try #require(archivePath), directoryHint: .isDirectory)
         let expected = try runCounter(on: archive)
-        let listed = try newFormatFiles(in: archive)
+        let listed = try xmindFiles(in: archive)
         #expect(!expected.isEmpty)
+        #expect(!listed.subtracting(try newFormatFiles(in: archive)).isEmpty, "no XMind 8 file is listed")
         #expect(Set(expected.keys) == listed, """
             only the counter lists: \(Set(expected.keys).subtracting(listed).sorted())
             only Swift lists: \(listed.subtracting(expected.keys).sorted())
@@ -551,8 +596,9 @@ struct XMindArchiveContractTests {
         var layoutEvents = LayoutEvents()
         for (path, counts) in expected.sorted(by: { $0.key < $1.key }) {
             do {
-                let map = try MindMap(xmind: Data(contentsOf: archive.appending(path: path)))
-                #expect(Counts(map) == counts, "\(path)")
+                let result = try XMindImport(data: Data(contentsOf: archive.appending(path: path)))
+                let map = result.map
+                #expect(Counts(result) == counts, "\(path)")
                 #expect(brokenInvariants(map) == [], "\(path)")
                 var measurer = NodeMeasurer()
                 #expect(brokenLayoutRules(map, sizes: measurer.sizes(of: map), &layoutEvents) == [], "\(path)")

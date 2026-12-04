@@ -1,17 +1,79 @@
 {
   "fixture-01.xmind": {
+    "folded": 0,
     "freeNodes": 1,
+    "hidden": 0,
+    "images": 0,
+    "markers": 0,
     "nodes": 40,
-    "relationships": 1
+    "notes": 0,
+    "relationships": 1,
+    "webAddresses": 0
   },
   "fixture-02.xmind": {
+    "folded": 0,
     "freeNodes": 24,
+    "hidden": 0,
+    "images": 0,
+    "markers": 0,
     "nodes": 769,
-    "relationships": 1
+    "notes": 0,
+    "relationships": 1,
+    "webAddresses": 0
   },
   "fixture-03.xmind": {
+    "folded": 19,
     "freeNodes": 34,
+    "hidden": 404,
+    "images": 0,
+    "markers": 1,
     "nodes": 650,
-    "relationships": 29
+    "notes": 1,
+    "relationships": 29,
+    "webAddresses": 0
+  },
+  "fixture-04.xmind": {
+    "folded": 0,
+    "freeNodes": 0,
+    "hidden": 0,
+    "images": 7,
+    "markers": 0,
+    "nodes": 283,
+    "notes": 0,
+    "relationships": 0,
+    "webAddresses": 1
+  },
+  "fixture-05.xmind": {
+    "folded": 0,
+    "freeNodes": 0,
+    "hidden": 0,
+    "images": 0,
+    "markers": 0,
+    "nodes": 372,
+    "notes": 0,
+    "relationships": 0,
+    "webAddresses": 0
+  },
+  "fixture-06.xmind": {
+    "folded": 0,
+    "freeNodes": 14,
+    "hidden": 0,
+    "images": 0,
+    "markers": 0,
+    "nodes": 93,
+    "notes": 0,
+    "relationships": 21,
+    "webAddresses": 0
+  },
+  "fixture-07.xmind": {
+    "folded": 7,
+    "freeNodes": 0,
+    "hidden": 0,
+    "images": 0,
+    "markers": 0,
+    "nodes": 555,
+    "notes": 0,
+    "relationships": 0,
+    "webAddresses": 0
   }
 }

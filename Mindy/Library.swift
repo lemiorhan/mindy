@@ -91,3 +91,9 @@ extension RGBAColor {
         self.init(red: srgb.redComponent, green: srgb.greenComponent, blue: srgb.blueComponent, alpha: srgb.alphaComponent)
     }
 }
+
+extension NSColor {
+    convenience init(_ color: RGBAColor) {
+        self.init(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
+    }
+}

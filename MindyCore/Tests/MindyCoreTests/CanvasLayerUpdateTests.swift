@@ -8,9 +8,15 @@ import Testing
 private struct Shown: Equatable {
     struct NodeLayer: Equatable {
         let frame: CGRect
-        let text: String
+        let face: NodeFace
         let look: NodeLook
         let hidesText: Bool
+    }
+
+    struct BadgeLayer: Equatable {
+        let frame: CGRect
+        let count: Int
+        let color: RGBAColor
     }
 
     struct ShapeLayer: Equatable {
@@ -31,6 +37,7 @@ private struct Shown: Equatable {
 
     let nodes: [NodeID: NodeLayer]
     let centerTitles: [NodeID: NodeLayer]
+    let foldBadges: [NodeID: BadgeLayer]
     let relationships: [LinkID: [ShapeLayer]]
     let structuralLinks: [ShapeLayer]
     let selectionPath: CGPath?
@@ -39,10 +46,11 @@ private struct Shown: Equatable {
 
     init(_ layer: CanvasLayer) {
         let describe = { (text: TextLayer) in
-            NodeLayer(frame: text.frame, text: text.text, look: text.look, hidesText: text.hidesText)
+            NodeLayer(frame: text.frame, face: text.face, look: text.look, hidesText: text.hidesText)
         }
         nodes = layer.nodeLayers.mapValues(describe)
         centerTitles = layer.centerTitleLayers.mapValues(describe)
+        foldBadges = layer.foldBadgeLayers.mapValues { BadgeLayer(frame: $0.frame, count: $0.count, color: $0.color) }
         relationships = layer.relationshipLayers.mapValues { [ShapeLayer($0.line), ShapeLayer($0.arrowhead)] }
         structuralLinks = layer.structuralLinkLayers.map(ShapeLayer.init)
         selectionPath = layer.selectionLayer.path
@@ -56,6 +64,9 @@ private struct Shown: Equatable {
         }
         for (id, text) in layer.centerTitleLayers {
             names[ObjectIdentifier(text)] = "center title \(id.value)"
+        }
+        for (id, badge) in layer.foldBadgeLayers {
+            names[ObjectIdentifier(badge)] = "fold badge \(id.value)"
         }
         for (id, pair) in layer.relationshipLayers {
             names[ObjectIdentifier(pair.line)] = "line \(id.value)"
@@ -91,6 +102,8 @@ struct CanvasLayerUpdateTests {
         let colors = [nil, RGBAColor(red: 1, green: 0, blue: 0), RGBAColor(red: 0, green: 0.5, blue: 0)]
         var titleChanges = 0
         var colorChanges = 0
+        var contentChanges = 0
+        var badges = 0
         var reusedLayers = 0
         for seed in UInt64(1)...30 {
             var rng = SplitMix64(seed: seed)
@@ -113,6 +126,15 @@ struct CanvasLayerUpdateTests {
                     map.setColor(rng.pick(colors)!, of: id)
                     colorChanges += 1
                 }
+                if let id = rng.pick(Array(map.nodes.keys)), rng.below(3) == 0 {
+                    switch rng.below(4) {
+                    case 0: map.toggleMarker(rng.pick(Marker.all)!, of: id)
+                    case 1: map.setWebAddress(rng.below(2) == 0 ? nil : "https://example.com", of: id)
+                    case 2: map.setNote(rng.below(2) == 0 ? nil : "note", of: id)
+                    default: map.setTitle([TitleRun(text: "a"), TitleRun(text: "b", format: TextFormat(underline: rng.below(2) == 0))], of: id)
+                    }
+                    contentChanges += 1
+                }
                 layer.selection = Set(map.nodes.keys.filter { _ in rng.below(4) == 0 })
                 layer.linkSelection = Set(map.links.map(\.id).filter { _ in rng.below(4) == 0 })
                 if let id = rng.pick(Array(map.nodes.keys)), rng.below(4) == 0 {
@@ -127,10 +149,13 @@ struct CanvasLayerUpdateTests {
                 scratch.editing = layer.editing
                 #expect(Shown(layer) == Shown(scratch), "seed \(seed)")
                 reusedLayers += layer.nodeLayers.filter { before[$0.key] === $0.value }.count
+                badges += layer.foldBadgeLayers.count
             }
         }
         #expect(titleChanges > 100)
         #expect(colorChanges > 100)
+        #expect(contentChanges > 100)
+        #expect(badges > 100)
         #expect(reusedLayers > 1000)
     }
 
@@ -176,10 +201,23 @@ struct CanvasLayerUpdateTests {
         layer.update(to: freshCanvas(map, &measurer))
         #expect(layer.nodeLayers[free]?.hidesText == true)
         #expect(layer.textArea(of: free)?.frame == layer.nodeLayers[free]!.frame.insetBy(dx: 14, dy: 8))
-        #expect(layer.textArea(of: free).map { CTFontGetSize($0.font) } == 16)
+        #expect(layer.textArea(of: free)?.font.size == 16)
 
         layer.editing = nil
         #expect(layer.nodeLayers[free]?.hidesText == false)
+    }
+
+    /// The font is 16, so a marker's square is ceil(16 × 1.2) = 20, with a gap of 4 after it.
+    @Test func theEditorSitsOnTheTextAfterTheMarkers() throws {
+        var map = MindMap()
+        let free = map.addFreeNode(at: .zero)
+        map.toggleMarker(Marker(id: "flag-red")!, of: free)
+        var measurer = NodeMeasurer()
+        let layer = CanvasLayer(canvas: freshCanvas(map, &measurer))
+        let box = try #require(layer.nodeLayers[free]?.frame)
+        let area = try #require(layer.textArea(of: free)?.frame)
+        #expect(area.minX == box.minX + 14 + 20 + 4)
+        #expect(area.width == box.width - 2 * 14 - 20 - 4)
     }
 
     @Test func aDraggedNodeAndItsSelectionRingMoveUntilTheDragEnds() throws {

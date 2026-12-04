@@ -207,14 +207,86 @@ struct CanvasTests {
         #expect(Canvas(map: MindMap(), sizes: [:], centerTitleSizes: [:]).bounds.isNull)
     }
 
-    @Test func everyFixtureShowsEveryNodeAndRelationshipItHas() throws {
+    @Test func aFoldedNodeShowsHowManyNodesItHidesOnTheSideItsTargetsGo() throws {
+        var map = MindMap()
+        let center = map.addFreeNode(at: .zero)
+        map.markCenter(center, places: [:])
+        let right = map.tab(from: center)
+        let left = map.tab(from: center)
+        try map.setOwnLayout(.map(.unbalanced(rightCount: 1)), of: center)
+        map.tab(from: map.tab(from: right))
+        map.tab(from: right)
+        map.tab(from: left)
+        let chart = map.addFreeNode(at: CGPoint(x: 0, y: 600))
+        try map.setOwnLayout(.orgChart, of: chart)
+        map.tab(from: chart)
+        let leftward = map.addFreeNode(at: CGPoint(x: 0, y: 1200))
+        try map.setOwnLayout(.logicLeft, of: leftward)
+        map.tab(from: leftward)
+        for id in [right, left, chart, leftward] {
+            map.setFolded(true, node: id)
+        }
+        let canvas = canvas(map)
+        let box = canvas.boxes
+        try #require(box[left]!.midX < box[center]!.midX && box[right]!.midX > box[center]!.midX)
+        #expect(canvas.foldBadges == [
+            right: FoldBadge(frame: CGRect(x: box[right]!.maxX + 4, y: box[right]!.midY - 8, width: 16, height: 16), hiddenCount: 3),
+            left: FoldBadge(frame: CGRect(x: box[left]!.minX - 4 - 16, y: box[left]!.midY - 8, width: 16, height: 16), hiddenCount: 1),
+            chart: FoldBadge(frame: CGRect(x: box[chart]!.midX - 8, y: box[chart]!.maxY + 4, width: 16, height: 16), hiddenCount: 1),
+            leftward: FoldBadge(frame: CGRect(x: box[leftward]!.minX - 4 - 16, y: box[leftward]!.midY - 8, width: 16, height: 16), hiddenCount: 1),
+        ])
+    }
+
+    /// The shared node stays visible through the unfolded node that also gives it a link.
+    @Test func aFoldedNodeThatHidesNothingHasNoBadge() throws {
+        var map = MindMap()
+        let leaf = map.addFreeNode(at: .zero)
+        let folded = map.addFreeNode(at: CGPoint(x: 0, y: 300))
+        let open = map.addFreeNode(at: CGPoint(x: 400, y: 300))
+        let shared = map.tab(from: folded)
+        try map.setStructural(true, link: map.drawLink(from: open, to: shared), places: canvas(map).boxes.mapValues { CGPoint(x: $0.midX, y: $0.midY) })
+        map.setFolded(true, node: leaf)
+        map.setFolded(true, node: folded)
+        let canvas = canvas(map)
+        try #require(canvas.boxes[shared] != nil)
+        #expect(canvas.foldBadges.isEmpty)
+    }
+
+    @Test func aBadgeWidensForEachDigitAfterTheFirst() {
+        var map = MindMap()
+        let folded = map.addFreeNode(at: .zero)
+        for _ in 0..<12 {
+            map.tab(from: folded)
+        }
+        map.setFolded(true, node: folded)
+        #expect(canvas(map).foldBadges[folded] == FoldBadge(frame: CGRect(x: 54, y: -8, width: 16 + 6, height: 16), hiddenCount: 12))
+    }
+
+    @Test func aBadgeIsInsideTheBoundsAndAClickOnItFindsItsNode() throws {
+        var map = MindMap()
+        let folded = map.addFreeNode(at: .zero)
+        map.tab(from: folded)
+        map.setFolded(true, node: folded)
+        let canvas = canvas(map)
+        let badge = try #require(canvas.foldBadges[folded]).frame
+        #expect(canvas.bounds == CGRect(x: -50, y: -20, width: 100 + 4 + 16, height: 40))
+        #expect(canvas.foldBadge(at: CGPoint(x: badge.midX, y: badge.midY)) == folded)
+        #expect(canvas.foldBadge(at: .zero) == nil)
+    }
+
+    /// Every relationship is drawn only because none in the fixtures has an end that folding hides.
+    @Test func everyFixtureShowsEveryNodeFoldingLeavesAndEveryRelationshipItHas() throws {
         let folder = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
         let expected = try JSONDecoder().decode([String: Counts].self, from: Data(contentsOf: folder.appending(path: "counts.json")))
         #expect(!expected.isEmpty)
+        #expect(expected.values.contains { $0.hidden > 0 })
         for (name, counts) in expected {
+            let map = try MindMap(xmind: Data(contentsOf: folder.appending(path: name)))
+            let hidden = map.hiddenNodes()
+            try #require(map.links.allSatisfy { $0.isStructural || (!hidden.contains($0.source) && !hidden.contains($0.target)) }, "\(name)")
             var measurer = NodeMeasurer()
-            let canvas = Canvas(map: try MindMap(xmind: Data(contentsOf: folder.appending(path: name))), measurer: &measurer)
-            #expect(canvas.boxes.count == counts.nodes, "\(name)")
+            let canvas = Canvas(map: map, measurer: &measurer)
+            #expect(canvas.boxes.count == counts.nodes - counts.hidden, "\(name)")
             #expect(canvas.relationshipLinks.count == counts.relationships, "\(name)")
         }
     }

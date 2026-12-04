@@ -113,6 +113,42 @@ public struct Node: Equatable, Sendable {
     public internal(set) var ownTheme: ThemeID?
     public internal(set) var isFolded = false
     public internal(set) var ownLayout: Layout?
+    /// Few nodes have any of it, and every layout copies every node, so it is kept
+    /// out of line (`docs/plan.md`, T11).
+    private var content: NodeContent.Box?
+
+    /// Empty when the whole title is in the node's format. Otherwise the runs' texts,
+    /// joined, are the title.
+    public internal(set) var titleRuns: [TitleRun] {
+        get { content?.value.titleRuns ?? [] }
+        set { change { $0.titleRuns = newValue } }
+    }
+
+    public internal(set) var image: NodeImage? {
+        get { content?.value.image }
+        set { change { $0.image = newValue } }
+    }
+
+    public internal(set) var webAddress: String? {
+        get { content?.value.webAddress }
+        set { change { $0.webAddress = newValue } }
+    }
+
+    public internal(set) var note: String? {
+        get { content?.value.note }
+        set { change { $0.note = newValue } }
+    }
+
+    public internal(set) var markers: [Marker] {
+        get { content?.value.markers ?? [] }
+        set { change { $0.markers = newValue } }
+    }
+
+    private mutating func change(_ edit: (inout NodeContent) -> Void) {
+        var value = content?.value ?? NodeContent()
+        edit(&value)
+        content = value == NodeContent() ? nil : NodeContent.Box(value)
+    }
 
     init(id: NodeID, position: CGPoint?) {
         self.id = id

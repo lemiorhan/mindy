@@ -1,11 +1,11 @@
 import CryptoKit
 import Foundation
+import ImageIO
 import ZIPFoundation
 
 public enum XMindReadError: Error, Equatable, Sendable {
     case notAZip
     case noContent
-    case xmind8
     case unreadableContent(String)
     case relationshipEndMissing
     case relationshipToItself
@@ -16,10 +16,8 @@ public enum XMindReadError: Error, Equatable, Sendable {
             "This file isn't an XMind file: it isn't a zip archive."
         case .noContent:
             "This XMind file has neither a content.json nor a content.xml."
-        case .xmind8:
-            "This file is in the XMind 8 format, which Mindy can't open yet."
         case .unreadableContent(let reason):
-            "The content.json in this XMind file can't be read: \(reason)"
+            "The content of this XMind file can't be read: \(reason)"
         case .relationshipEndMissing:
             "A relationship in this XMind file points to a topic that isn't in the file."
         case .relationshipToItself:
@@ -28,26 +26,165 @@ public enum XMindReadError: Error, Equatable, Sendable {
     }
 }
 
+/// A map read from an XMind file, and what of the file the map leaves out.
+public struct XMindImport: Sendable {
+    public let map: MindMap
+    /// What the file has that Mindy does not read, by an English name, with how many
+    /// places in the file have it. Whatever XMind wrote that the reader does not know
+    /// is in it, so a new XMind feature shows up here instead of going missing quietly.
+    public let skipped: [String: Int]
+
+    public init(data: Data) throws(XMindReadError) {
+        var skipped: [String: Int] = [:]
+        map = try MindMap(xmind: data, skipped: &skipped)
+        self.skipped = skipped
+    }
+}
+
+/// What reading one sheet keeps track of, and the import report it adds to. The report
+/// works by exclusion: every key is reported except those the reader reads and those
+/// known to change nothing XMind draws.
+private struct SheetReading {
+    let archive: Archive
+    let placesMainNodes: Bool
+    var skipped: [String: Int]
+    var nodeIDs: [String: NodeID] = [:]
+    var freeNodes: [NodeID] = []
+
+    static let topicKeysRead: Set = [
+        "id", "title", "attributedTitle", "structureClass", "children", "extensions", "style", "position", "branch",
+        "image", "href", "notes", "markers",
+    ]
+    static let topicKeysWithoutEffect: Set = ["class", "titleUnedited", "depth"]
+    static let sheetKeysRead: Set = [
+        "title", "rootTopic", "relationships", "theme", "style", "topicPositioning", "extensions", "legend", "zones",
+        "compactLayoutModeLevel",
+    ]
+    /// Ids, versions, settings for editing and the order of layers.
+    static let sheetKeysWithoutEffect: Set = [
+        "id", "class", "revisionId", "coreVersion", "settings", "topicOverlapping", "floatingTopicFlexible",
+        "arrangeableLayerOrder",
+    ]
+    /// The structure each level starts with, and empty per-level styles. Whether XMind
+    /// draws the structures differently from Mindy's layout is not verified (`docs/plan.md`, T11).
+    static let sheetExtensionsWithoutEffect: Set = ["org.xmind.ui.skeleton.structure.style", "org.xmind.ui.extended-style"]
+    static let relationshipKeysRead: Set = ["end1Id", "end2Id", "controlPoints", "style"]
+    static let relationshipKeysWithoutEffect: Set = ["id", "titleUnedited"]
+    static let names = [
+        "labels": "Labels", "numbering": "Numbering", "org.xmind.ui.numbering": "Numbering", "boundaries": "Boundaries",
+        "summaries": "Summaries", "customWidth": "Custom widths", "width": "Custom widths", "comments": "Comments",
+        "notesDisplay": "Notes shown in the node",
+    ]
+
+    private mutating func report(_ names: Set<String>) {
+        for name in names {
+            skipped[name, default: 0] += 1
+        }
+    }
+
+    mutating func count(_ sheet: XMindSheet) {
+        var names = Set(sheet.keys.filter { !Self.sheetKeysRead.contains($0) && !Self.sheetKeysWithoutEffect.contains($0) }
+            .map { "Sheet field \($0)" })
+        for provider in sheet.extensions?.providers ?? [] where !Self.sheetExtensionsWithoutEffect.contains(provider) {
+            names.insert("Sheet extension \(provider)")
+        }
+        report(names.union(sheet.drawnSettings))
+    }
+
+    /// An empty title draws nothing, and XMind's converter gives every XMind 8 relationship one.
+    mutating func count(_ relationship: XMindRelationship) {
+        var names = Set(relationship.keys
+            .filter { !Self.relationshipKeysRead.contains($0) && !Self.relationshipKeysWithoutEffect.contains($0) }
+            .filter { $0 != "title" && $0 != "attributedTitle" }
+            .map { Self.names[$0] ?? "Relationship field \($0)" })
+        if relationship.hasTitle {
+            names.insert("Relationship titles")
+        }
+        report(names)
+    }
+
+    /// XMind itself does not draw a position this reader leaves out, nor runs that do
+    /// not spell their title, so neither is reported.
+    mutating func count(_ topic: XMindTopic) {
+        var names = Set(topic.keys.filter { !Self.topicKeysRead.contains($0) && !Self.topicKeysWithoutEffect.contains($0) }
+            .map { Self.names[$0] ?? "Node field \($0)" })
+        for provider in topic.extensions?.providers ?? [] where provider != XMindExtensions.unbalanced {
+            names.insert(Self.names[provider] ?? "Extension \(provider)")
+        }
+        for marker in topic.markers ?? [] where Marker(id: marker.markerId) == nil {
+            names.insert("Marker \(marker.markerId)")
+        }
+        if topic.notes?.isFormatted == true {
+            names.insert("Note formatting")
+        }
+        report(names)
+        for (kind, count) in topic.children?.kinds ?? [:] where kind != "attached" && kind != "detached" {
+            skipped["Nodes of kind \(kind)", default: 0] += count
+        }
+    }
+
+    /// The image's file from the zip, at the size XMind gives it, or at its own size
+    /// in pixels when XMind gives none.
+    mutating func image(_ image: XMindTopic.Image) -> NodeImage? {
+        guard image.src.hasPrefix("xap:") else {
+            report(["Images from the web"])
+            return nil
+        }
+        var data = Data()
+        guard let entry = archive[String(image.src.dropFirst(4))],
+              (try? archive.extract(entry) { data.append($0) }) != nil
+        else {
+            report(["Images missing from the file"])
+            return nil
+        }
+        if let width = image.width, let height = image.height, width > 0, height > 0 {
+            return NodeImage(data: data, size: CGSize(width: width, height: height))
+        }
+        guard let image = NodeImage(data: data) else {
+            report(["Images that can't be read"])
+            return nil
+        }
+        return image
+    }
+}
+
 extension MindMap {
     static let sheetGap: CGFloat = 120
 
+    public init(xmind data: Data) throws(XMindReadError) {
+        self = try XMindImport(data: data).map
+    }
+
     /// Each sheet becomes a center node, and the sheets share one map. The sheets
     /// are arranged in XMind's order, row by row, in a grid that is about as many
-    /// columns wide as it is rows tall.
-    public init(xmind data: Data) throws(XMindReadError) {
+    /// columns wide as it is rows tall. A file with only a content.xml is XMind 8's.
+    init(xmind data: Data, skipped: inout [String: Int]) throws(XMindReadError) {
         let archive: Archive
         do {
             archive = try Archive(data: data, accessMode: .read)
         } catch {
             throw .notAZip
         }
-        guard let entry = archive["content.json"] else {
-            throw archive["content.xml"] == nil ? .noContent : .xmind8
+        func read(_ path: String) throws(XMindReadError) -> Data? {
+            guard let entry = archive[path] else { return nil }
+            do {
+                var data = Data()
+                _ = try archive.extract(entry) { data.append($0) }
+                return data
+            } catch {
+                throw .unreadableContent(error.localizedDescription)
+            }
+        }
+        let json: Data
+        if let content = try read("content.json") {
+            json = content
+        } else if let content = try read("content.xml") {
+            json = try XMind8.contentJSON(content: content, styles: try read("styles.xml"))
+        } else {
+            throw .noContent
         }
         let sheets: [XMindSheet]
         do {
-            var json = Data()
-            _ = try archive.extract(entry) { json.append($0) }
             sheets = try JSONDecoder().decode([XMindSheet].self, from: json)
         } catch {
             throw .unreadableContent(Self.reason(error))
@@ -55,7 +192,9 @@ extension MindMap {
         self.init()
         var sheetNodes: [[NodeID]] = []
         for sheet in sheets {
-            sheetNodes.append(try add(sheet))
+            var reading = SheetReading(archive: archive, placesMainNodes: sheet.topicPositioning == "free", skipped: skipped)
+            sheetNodes.append(try add(sheet, &reading))
+            skipped = reading.skipped
         }
         arrange(sheetNodes)
     }
@@ -64,22 +203,24 @@ extension MindMap {
     /// at its XMind position, which is taken to be relative to the center. The sheet's
     /// theme goes to its center and free nodes (docs/kararlar.md, "XMind'dan içe
     /// aktarma"), and the first sheet's theme is also the map's, for nodes added later.
-    private mutating func add(_ sheet: XMindSheet) throws(XMindReadError) -> [NodeID] {
+    private mutating func add(_ sheet: XMindSheet, _ reading: inout SheetReading) throws(XMindReadError) -> [NodeID] {
         let theme = Theme(xmind: sheet.theme, sheetStyle: sheet.style?.properties ?? XMindProperties())
         if nodes.isEmpty {
             themes = [theme.id: theme]
             defaultTheme = theme.id
         }
         themes[theme.id] = theme
-        var nodeIDs: [String: NodeID] = [:]
-        let center = add(sheet.rootTopic, nodeIDs: &nodeIDs)
+        reading.count(sheet)
+        let center = add(sheet.rootTopic, &reading, isSheetRoot: true)
         nodes[center]!.isCenter = true
         nodes[center]!.centerTitle = sheet.title
         nodes[center]!.position = .zero
-        for id in nodeIDs.values where nodes[id]!.position != nil {
+        for id in [center] + reading.freeNodes {
             nodes[id]!.ownTheme = theme.id
         }
+        let nodeIDs = reading.nodeIDs
         for relationship in sheet.relationships ?? [] {
+            reading.count(relationship)
             guard let source = nodeIDs[relationship.end1Id], let target = nodeIDs[relationship.end2Id] else {
                 throw .relationshipEndMissing
             }
@@ -100,8 +241,8 @@ extension MindMap {
         let places = places(sizes: sizes)
         let boxes = sheets.map { ids in
             ids.reduce(CGRect.null) { box, id in
+                guard let place = places[id] else { return box }
                 let size = sizes[id]!
-                let place = places[id]!
                 return box.union(CGRect(x: place.x - size.width / 2, y: place.y - size.height / 2, width: size.width, height: size.height))
             }
         }
@@ -122,22 +263,36 @@ extension MindMap {
         }
     }
 
-    private mutating func add(_ topic: XMindTopic, nodeIDs: inout [String: NodeID]) -> NodeID {
+    /// XMind keeps a main node where it was dragged only on a sheet whose positioning
+    /// is free, as an offset from the center (`docs/plan.md`, T11). Every other
+    /// position of a topic that has a parent, XMind does not use either.
+    private mutating func add(_ topic: XMindTopic, _ reading: inout SheetReading, isSheetRoot: Bool) -> NodeID {
         let id = makeNode()
-        nodeIDs[topic.id] = id
+        reading.nodeIDs[topic.id] = id
+        reading.count(topic)
         nodes[id]!.title = topic.title ?? ""
+        nodes[id]!.titleRuns = topic.titleRuns
         if let properties = topic.style?.properties {
             nodes[id]!.color = properties.color("line-color")
             nodes[id]!.style = properties.nodeStyle
         }
         nodes[id]!.ownLayout = topic.structureClass.flatMap { Layout(xmindStructureClass: $0, rightNumber: topic.extensions?.rightNumber) }
+        nodes[id]!.isFolded = topic.branch == "folded"
+        nodes[id]!.image = topic.image.flatMap { reading.image($0) }
+        nodes[id]!.webAddress = topic.href
+        nodes[id]!.note = topic.notes?.plain?.content
+        nodes[id]!.markers = (topic.markers ?? []).compactMap { Marker(id: $0.markerId) }
         for child in topic.children?.attached ?? [] {
-            let target = add(child, nodeIDs: &nodeIDs)
+            let target = add(child, &reading, isSheetRoot: false)
             links.append(Link(id: makeLinkID(), source: id, target: target, isStructural: true))
+            if isSheetRoot && reading.placesMainNodes, let position = child.position {
+                nodes[target]!.position = CGPoint(x: position.x, y: position.y)
+            }
         }
         for child in topic.children?.detached ?? [] {
-            let free = add(child.topic, nodeIDs: &nodeIDs)
+            let free = add(child.topic, &reading, isSheetRoot: false)
             nodes[free]!.position = CGPoint(x: child.position.x, y: child.position.y)
+            reading.freeNodes.append(free)
         }
         return id
     }
@@ -191,6 +346,44 @@ private struct XMindSheet: Decodable {
     let relationships: [XMindRelationship]?
     let theme: XMindTheme?
     let style: XMindStyle?
+    /// Only "free" lets main nodes keep the place they were dragged to.
+    let topicPositioning: String?
+    let extensions: XMindExtensions?
+    /// What XMind draws only for some values: a legend that is visible, zones when there
+    /// are any, and the compact layout, which "Second" turns on.
+    let drawnSettings: Set<String>
+    let keys: [String]
+
+    private struct Legend: Decodable {
+        let visibility: String?
+    }
+
+    private enum CodingKeys: CodingKey {
+        case title, rootTopic, relationships, theme, style, topicPositioning, extensions, legend, zones, compactLayoutModeLevel
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        title = try fields.decodeIfPresent(String.self, forKey: .title)
+        rootTopic = try fields.decode(XMindTopic.self, forKey: .rootTopic)
+        relationships = try fields.decodeIfPresent([XMindRelationship].self, forKey: .relationships)
+        theme = try fields.decodeIfPresent(XMindTheme.self, forKey: .theme)
+        style = try fields.decodeIfPresent(XMindStyle.self, forKey: .style)
+        topicPositioning = try? fields.decodeIfPresent(String.self, forKey: .topicPositioning)
+        extensions = try fields.decodeIfPresent(XMindExtensions.self, forKey: .extensions)
+        var drawn: Set<String> = []
+        if (try? fields.decodeIfPresent(Legend.self, forKey: .legend))??.visibility == "visible" {
+            drawn.insert("Marker legend")
+        }
+        if !((try? fields.decodeIfPresent([Lenient<Ignored>].self, forKey: .zones)) ?? nil ?? []).isEmpty {
+            drawn.insert("Zones")
+        }
+        if (try? fields.decodeIfPresent(String.self, forKey: .compactLayoutModeLevel)) == "Second" {
+            drawn.insert("Compact layout")
+        }
+        drawnSettings = drawn
+        keys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+    }
 }
 
 /// A sheet's theme: a style for each class of topic, for relationships and for the map.
@@ -293,6 +486,16 @@ struct XMindProperties: Decodable {
             text.removeLast(2)
         }
         return Double(text)
+    }
+
+    /// A run of an `attributedTitle`.
+    var textFormat: TextFormat {
+        let decoration = self["fo:text-decoration"] ?? ""
+        return TextFormat(
+            fontFamily: fontFamily, fontSize: number("fo:font-size"), fontWeight: fontWeight, italic: italic,
+            color: color("fo:color"), underline: decoration.contains("underline") ? true : nil,
+            strikethrough: decoration.contains("line-through") ? true : nil
+        )
     }
 
     /// The first family of a CSS list, without its quotes.
@@ -537,20 +740,54 @@ extension Theme {
     }
 }
 
+/// A key of a JSON object, whatever it is called.
+private struct AnyKey: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+
+    init(stringValue: String) {
+        self.stringValue = stringValue
+    }
+
+    init?(intValue: Int) {
+        nil
+    }
+}
+
+private struct XMindPosition: Decodable {
+    let x: Double
+    let y: Double
+}
+
+/// The parts of a topic Mindy reads, and the names of all its keys, so that the
+/// import report can count what it does not read. A part of a kind Mindy reads
+/// that is not in the shape XMind writes counts as missing.
 private struct XMindTopic: Decodable {
     struct Children: Decodable {
         let attached: [XMindTopic]?
         let detached: [Detached]?
+        let kinds: [String: Int]
+
+        private enum CodingKeys: CodingKey {
+            case attached, detached
+        }
+
+        init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            attached = try fields.decodeIfPresent([XMindTopic].self, forKey: .attached)
+            detached = try fields.decodeIfPresent([Detached].self, forKey: .detached)
+            let all = try decoder.container(keyedBy: AnyKey.self)
+            var kinds: [String: Int] = [:]
+            for key in all.allKeys {
+                kinds[key.stringValue] = (try? all.decode([Lenient<Ignored>].self, forKey: key))?.count ?? 0
+            }
+            self.kinds = kinds
+        }
     }
 
     struct Detached: Decodable {
-        struct Position: Decodable {
-            let x: Double
-            let y: Double
-        }
-
         let topic: XMindTopic
-        let position: Position
+        let position: XMindPosition
 
         private enum CodingKeys: CodingKey {
             case position
@@ -558,22 +795,111 @@ private struct XMindTopic: Decodable {
 
         init(from decoder: any Decoder) throws {
             topic = try XMindTopic(from: decoder)
-            position = try decoder.container(keyedBy: CodingKeys.self).decode(Position.self, forKey: .position)
+            position = try decoder.container(keyedBy: CodingKeys.self).decode(XMindPosition.self, forKey: .position)
         }
+    }
+
+    struct Image: Decodable {
+        let src: String
+        let width: Double?
+        let height: Double?
+    }
+
+    struct Notes: Decodable {
+        struct Content: Decodable {
+            let content: String
+        }
+
+        struct Operations: Decodable {
+            struct Operation: Decodable {
+                let attributes: [String: Lenient<Ignored>]?
+            }
+
+            let ops: [Lenient<Operation>]
+        }
+
+        let plain: Content?
+        let realHTML: Content?
+        let ops: Operations?
+
+        /// Lists, bold and the like, which Mindy's plain-text note drops.
+        var isFormatted: Bool {
+            (realHTML?.content.contains("<") ?? false)
+                || (ops?.ops.contains { !($0.value?.attributes?.isEmpty ?? true) } ?? false)
+        }
+    }
+
+    struct MarkerRef: Decodable {
+        let markerId: String
     }
 
     let id: String
     let title: String?
+    let attributedTitle: [XMindProperties]?
     let structureClass: String?
     let children: Children?
     let extensions: XMindExtensions?
     let style: XMindStyle?
+    let position: XMindPosition?
+    let branch: String?
+    let image: Image?
+    let href: String?
+    let notes: Notes?
+    let markers: [MarkerRef]?
+    let keys: [String]
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, attributedTitle, structureClass, children, extensions, style, position, branch, image, href, notes, markers
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(String.self, forKey: .id)
+        title = try fields.decodeIfPresent(String.self, forKey: .title)
+        structureClass = try fields.decodeIfPresent(String.self, forKey: .structureClass)
+        children = try fields.decodeIfPresent(Children.self, forKey: .children)
+        extensions = try fields.decodeIfPresent(XMindExtensions.self, forKey: .extensions)
+        style = try fields.decodeIfPresent(XMindStyle.self, forKey: .style)
+        attributedTitle = try? fields.decodeIfPresent([XMindProperties].self, forKey: .attributedTitle)
+        position = try? fields.decodeIfPresent(XMindPosition.self, forKey: .position)
+        branch = try? fields.decodeIfPresent(String.self, forKey: .branch)
+        image = try? fields.decodeIfPresent(Image.self, forKey: .image)
+        href = try? fields.decodeIfPresent(String.self, forKey: .href)
+        notes = try? fields.decodeIfPresent(Notes.self, forKey: .notes)
+        markers = try? fields.decodeIfPresent([MarkerRef].self, forKey: .markers)
+        keys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+    }
+
+    /// XMind's rule: the runs' format is drawn only when their texts spell the title.
+    var titleRuns: [TitleRun] {
+        guard let attributedTitle else { return [] }
+        let runs = attributedTitle.map { TitleRun(text: $0["text"] ?? "", format: $0.textFormat) }
+        guard runs.map(\.text).joined() == title ?? "" else { return [] }
+        return TitleRun.normalized(runs)
+    }
+}
+
+/// Anything, read as nothing.
+private struct Ignored: Decodable {
+    init(from decoder: any Decoder) throws {}
+}
+
+private struct Lenient<Value: Decodable>: Decodable {
+    let value: Value?
+
+    init(from decoder: any Decoder) throws {
+        value = try? Value(from: decoder)
+    }
 }
 
 /// Only the unbalanced map's `right-number` is read. Any other extension, in whatever
-/// shape it comes, is skipped instead of failing the file.
+/// shape it comes, is skipped instead of failing the file, and its provider is kept
+/// for the import report.
 private struct XMindExtensions: Decodable {
+    static let unbalanced = "org.xmind.ui.map.unbalanced"
+
     let rightNumber: Int?
+    let providers: [String]
 
     private struct Extension: Decodable {
         struct Item: Decodable {
@@ -585,18 +911,15 @@ private struct XMindExtensions: Decodable {
         let content: [Item]?
     }
 
-    private struct Lenient<Value: Decodable>: Decodable {
-        let value: Value?
-
-        init(from decoder: any Decoder) throws {
-            value = try? Value(from: decoder)
-        }
+    private struct Provider: Decodable {
+        let provider: String
     }
 
     init(from decoder: any Decoder) throws {
         let extensions = (try? [Lenient<Extension>](from: decoder)) ?? []
-        let unbalanced = extensions.lazy.compactMap(\.value).first { $0.provider == "org.xmind.ui.map.unbalanced" }
+        let unbalanced = extensions.lazy.compactMap(\.value).first { $0.provider == Self.unbalanced }
         rightNumber = unbalanced?.content?.first { $0.name == "right-number" }?.content.flatMap { Int($0) }
+        providers = ((try? [Lenient<Provider>](from: decoder)) ?? []).compactMap(\.value?.provider)
     }
 }
 
@@ -606,6 +929,22 @@ private struct XMindRelationship: Decodable {
     let end2Id: String
     let controlPoints: [String: XMindControlPoint]?
     let style: XMindStyle?
+    let hasTitle: Bool
+    let keys: [String]
+
+    private enum CodingKeys: CodingKey {
+        case end1Id, end2Id, controlPoints, style, title
+    }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        end1Id = try fields.decode(String.self, forKey: .end1Id)
+        end2Id = try fields.decode(String.self, forKey: .end2Id)
+        controlPoints = try fields.decodeIfPresent([String: XMindControlPoint].self, forKey: .controlPoints)
+        style = try fields.decodeIfPresent(XMindStyle.self, forKey: .style)
+        hasTitle = !(((try? fields.decodeIfPresent(String.self, forKey: .title)) ?? nil) ?? "").isEmpty
+        keys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
+    }
 }
 
 /// XMind reads `x` and `y` first when a point carries both forms.

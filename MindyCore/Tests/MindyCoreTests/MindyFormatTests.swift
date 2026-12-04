@@ -7,6 +7,13 @@ private func fixtures() throws -> URL {
     try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
 }
 
+/// The contract's one image, named by the SHA-256 that `shasum -a 256` gave for it.
+private let contractImageName = "images/d5f988fdb666d0608066d2ac14b6188c1bb850dc9e36854c47a3abc6fc73cddd"
+
+private func contractImage() throws -> URL {
+    try fixtures().appending(path: "mindy-contract/\(contractImageName)")
+}
+
 /// The JSON the contract map is written as, typed out by hand in the writer's layout.
 private func contractJSON() throws -> String {
     let text = try String(contentsOf: fixtures().appending(path: "mindy-contract/map.json"), encoding: .utf8)
@@ -80,8 +87,19 @@ private func contractMap() -> MindMap {
     pinned.ownLayout = .orgChart
     var free = Node(id: NodeID(value: 8), position: CGPoint(x: -300, y: 120))
     free.title = "Free / later"
+    free.titleRuns = [
+        TitleRun(text: "Free / "),
+        TitleRun(text: "later", format: TextFormat(
+            fontFamily: "Courier", fontSize: 20, fontWeight: 700, italic: true, color: RGBAColor(red: 0.8, green: 0.1, blue: 0.2),
+            underline: true, strikethrough: true
+        )),
+    ]
     var shared = Node(id: NodeID(value: 9), position: CGPoint(x: 10, y: 400))
     shared.title = "Shared"
+    shared.image = NodeImage(data: try! Data(contentsOf: contractImage()), size: CGSize(width: 24, height: 12.5))
+    shared.markers = ["priority-2", "task-half", "flag-dark-blue"].map { Marker(id: $0)! }
+    shared.note = "Ask Ayşe\nthen ship"
+    shared.webAddress = "https://example.com/a/b?c=d"
 
     func link(_ id: Int, _ source: Int, _ target: Int, structural: Bool = true) -> Link {
         Link(id: LinkID(value: id), source: NodeID(value: source), target: NodeID(value: target), isStructural: structural)
@@ -150,7 +168,9 @@ struct MindyFormatContractTests {
         let folder = try scratchFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         try contractJSON().write(to: folder.appending(path: "map.json"), atomically: true, encoding: .utf8)
-        _ = try run("/usr/bin/zip", ["-q", "-X", "contract.mindy", "map.json"], in: folder)
+        try FileManager.default.createDirectory(at: folder.appending(path: "images"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: contractImage(), to: folder.appending(path: contractImageName))
+        _ = try run("/usr/bin/zip", ["-q", "-X", "contract.mindy", "map.json", contractImageName], in: folder)
         let map = try MindMap(mindy: Data(contentsOf: folder.appending(path: "contract.mindy")))
         sameMap(map, contractMap())
         #expect(map.structuralTargets(of: NodeID(value: 1)) == [NodeID(value: 4), NodeID(value: 2)])
@@ -162,9 +182,11 @@ struct MindyFormatContractTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         try contractMap().mindyData().write(to: folder.appending(path: "contract.mindy"))
         let entries = try run("/usr/bin/unzip", ["-Z1", "contract.mindy"], in: folder)
-        #expect(String(decoding: entries, as: UTF8.self) == "map.json\n")
+        #expect(String(decoding: entries, as: UTF8.self) == "map.json\n\(contractImageName)\n")
         let json = try run("/usr/bin/unzip", ["-p", "contract.mindy", "map.json"], in: folder)
         #expect(String(decoding: json, as: UTF8.self) == (try contractJSON()))
+        let image = try run("/usr/bin/unzip", ["-p", "contract.mindy", contractImageName], in: folder)
+        #expect(image == (try Data(contentsOf: contractImage())))
     }
 
     @Test func idsMadeAfterAReadAreNotUsedInTheMap() throws {
@@ -269,6 +291,37 @@ struct MindyFormatRejectionTests {
         #expect(throws: MindyReadError.unreadableMap(reason)) { try MindMap(mindy: data) }
     }
 
+    /// The node's title is empty.
+    @Test(arguments: [
+        (#""titleRuns": [{"text": "a"}, {"text": "b", "format": {"italic": true}}]"#, "the titleRuns of node 1 don't spell its title."),
+        (#""image": {"file": "images/x", "width": 0, "height": 10}"#, "the image of node 1 has no area."),
+        (#""image": {"file": "images/x", "width": 10, "height": -1}"#, "the image of node 1 has no area."),
+        (#""markers": ["priority-1", "smiley-laugh"]"#, "node 1 has the marker smiley-laugh, which Mindy doesn't know."),
+    ])
+    func contentThatDoesNotFitItsNodeIsTurnedDown(fields: String, reason: String) throws {
+        let data = try zipped(["map.json": #"{"version": 1, "nodes": [{"id": 1, \#(placed), \#(fields)}], "links": []}"#, "images/x": "x"])
+        #expect(throws: MindyReadError.unreadableMap(reason)) { try MindMap(mindy: data) }
+    }
+
+    @Test func anImageMissingFromTheFileIsTurnedDown() throws {
+        let image = #""image": {"file": "images/gone", "width": 10, "height": 10}"#
+        let data = try zipped(["map.json": #"{"version": 1, "nodes": [{"id": 1, \#(placed), \#(image)}], "links": []}"#])
+        #expect(throws: MindyReadError.brokenMap("the image images/gone isn't in the file.")) { try MindMap(mindy: data) }
+    }
+
+    /// Two nodes show the same picture. Its name is the SHA-256 `shasum -a 256` gave for "picture".
+    @Test func anImageTwoNodesShowIsWrittenOnce() throws {
+        var map = MindMap()
+        let picture = NodeImage(data: Data("picture".utf8), size: CGSize(width: 10, height: 10))
+        for x in [0.0, 100] {
+            map.setImage(picture, of: map.addFreeNode(at: CGPoint(x: x, y: 0)))
+        }
+        let archive = try Archive(data: map.mindyData(), accessMode: .read)
+        #expect(Array(archive).map(\.path).sorted() == [
+            "images/2cea274d0bedc39ec4ab6ba9e59ec889e3ed6fb56a1cf088a64d9b383378dc97", "map.json",
+        ])
+    }
+
     @Test func aMapWithARightCountIsUnbalancedAndOneWithoutIsBalanced() throws {
         let unbalanced = try MindMap(mindy: zipped(["map.json": #"{"version": 1, "nodes": [{"id": 1, \#(placed), "ownLayout": "map", "rightCount": 0}], "links": []}"#]))
         #expect(unbalanced.nodes[NodeID(value: 1)]?.ownLayout == .map(.unbalanced(rightCount: 0)))
@@ -342,6 +395,8 @@ private struct Seen {
                 ("pinned", sources[node.id, default: 0] > 0 && node.position != nil),
                 ("shared", sources[node.id, default: 0] > 1),
                 ("fractionalPosition", node.position.map { $0.x.rounded() != $0.x } ?? false),
+                ("titleRuns", !node.titleRuns.isEmpty), ("image", node.image != nil), ("webAddress", node.webAddress != nil),
+                ("note", node.note != nil), ("markers", !node.markers.isEmpty),
             ]
             for (name, isSet) in flags where isSet { counts[name, default: 0] += 1 }
             switch node.ownLayout {
@@ -397,6 +452,25 @@ private func decorate(_ map: inout MindMap, _ rng: inout SplitMix64) {
             map.nodes[id]!.style.linkWidth = Double(rng.below(40)) / 8
         }
         map.nodes[id]!.ownLayout = rng.pick([nil, Layout.map(.balanced), .map(.unbalanced(rightCount: Int(rng.below(4)))), .logicRight, .logicLeft, .orgChart])!
+        if rng.below(4) == 0 {
+            map.setTitle([
+                TitleRun(text: "bold "), TitleRun(text: "Çiçek", format: TextFormat(fontWeight: 700, color: color(&rng))),
+                TitleRun(text: " /\n🌳", format: TextFormat(fontSize: Double(8 + rng.below(30)), underline: true)),
+            ], of: id)
+        }
+        if rng.below(4) == 0 {
+            let images = [Data([0x89, 0x50, 0x4E, 0x47]), Data("not really a picture, ğ".utf8)]
+            map.setImage(NodeImage(data: rng.pick(images)!, size: CGSize(width: 1 + Double(rng.below(300)) / 3, height: 40)), of: id)
+        }
+        if rng.below(4) == 0 {
+            map.setWebAddress(rng.pick(["https://example.com/ğ?a=1&b=\"2\"", "mailto:someone@example.com"]), of: id)
+        }
+        if rng.below(4) == 0 {
+            map.setNote(rng.pick(["one line", "two\nlines ğüş", "quote \" and slash /"]), of: id)
+        }
+        for _ in 0..<rng.below(3) {
+            map.toggleMarker(rng.pick(Marker.all)!, of: id)
+        }
         if let position = map.nodes[id]!.position {
             map.nodes[id]!.position = CGPoint(x: position.x + 0.1, y: position.y - 1.0 / 3)
         }
@@ -438,7 +512,7 @@ struct MindyFormatRoundTripTests {
             "center", "centerTitle", "ownTheme", "folded", "fill", "text", "border", "emptyTitle", "nonASCIITitle",
             "pinned", "shared", "fractionalPosition", "balancedMap", "unbalancedMap", "logicRight", "logicLeft", "orgChart",
             "relationship", "linkColor", "offset", "polar", "color", "shape", "font", "linkPattern", "background",
-            "ownThemeCopy",
+            "ownThemeCopy", "titleRuns", "image", "webAddress", "note", "markers",
         ])
     }
 
@@ -456,9 +530,9 @@ struct MindyFormatRoundTripTests {
 @Suite("Mindy format over the XMind archive")
 struct MindyArchiveRoundTripTests {
     @Test(.enabled(if: archivePath != nil, "Set MINDY_XMIND_ARCHIVE to the XMind archive folder"))
-    func everyNewFormatFileInTheArchiveIsReadBackAsItWasWritten() throws {
+    func everyFileInTheArchiveIsReadBackAsItWasWritten() throws {
         let archive = URL(filePath: try #require(archivePath), directoryHint: .isDirectory)
-        let paths = try newFormatFiles(in: archive)
+        let paths = try xmindFiles(in: archive)
         #expect(!paths.isEmpty)
         for path in paths.sorted() {
             let map = try MindMap(xmind: Data(contentsOf: archive.appending(path: path)))

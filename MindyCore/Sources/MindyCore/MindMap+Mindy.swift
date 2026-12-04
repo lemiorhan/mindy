@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ZIPFoundation
 
@@ -54,7 +55,20 @@ extension MindMap {
         if let problem = file.nodes.lazy.compactMap(\.shapeProblem).first {
             throw .unreadableMap(problem)
         }
-        let nodes = file.nodes.map(\.node)
+        var images: [String: Data] = [:]
+        for name in Set(file.nodes.compactMap(\.image?.file)) {
+            guard let entry = archive[name] else {
+                throw .brokenMap("the image \(name) isn't in the file.")
+            }
+            var data = Data()
+            do {
+                _ = try archive.extract(entry) { data.append($0) }
+            } catch {
+                throw .brokenMap("the image \(name) can't be read: \(Self.reason(error))")
+            }
+            images[name] = data
+        }
+        let nodes = file.nodes.map { $0.node(images: images) }
         let links = file.links.map(\.link)
         if let problem = Self.problem(nodes: nodes, links: links) {
             throw .brokenMap(problem)
@@ -82,8 +96,8 @@ extension MindMap {
         dropUnusedThemes()
     }
 
-    /// A zip holding map.json. Nodes are written in id order, so the same map always
-    /// writes the same map.json.
+    /// A zip holding map.json and each image once, named by its SHA-256. Nodes are
+    /// written in id order, so the same map always writes the same map.json.
     public func mindyData() throws -> Data {
         let file = MindyFile(
             version: Self.mindyVersion,
@@ -99,6 +113,14 @@ extension MindMap {
         let archive = try Archive(accessMode: .create)
         try archive.addEntry(with: Self.mindyMapEntry, type: .file, uncompressedSize: Int64(json.count), compressionMethod: .deflate) { position, size in
             json.subdata(in: Int(position)..<Int(position) + size)
+        }
+        var written: Set<String> = []
+        for image in nodes.values.compactMap(\.image) {
+            let name = MindyImage.file(of: image.data)
+            guard written.insert(name).inserted else { continue }
+            try archive.addEntry(with: name, type: .file, uncompressedSize: Int64(image.data.count), compressionMethod: .none) { position, size in
+                image.data.subdata(in: Int(position)..<Int(position) + size)
+            }
         }
         return archive.data!
     }
@@ -199,6 +221,11 @@ private struct MindyNode: Codable {
     let ownLayout: MindyLayout?
     /// Written only for an unbalanced map.
     let rightCount: Int?
+    let titleRuns: [MindyTitleRun]?
+    let image: MindyImage?
+    let webAddress: String?
+    let note: String?
+    let markers: [String]?
 
     init(_ node: Node) {
         id = node.id.value
@@ -216,17 +243,35 @@ private struct MindyNode: Codable {
         } else {
             rightCount = nil
         }
+        titleRuns = node.titleRuns.isEmpty ? nil : node.titleRuns.map(MindyTitleRun.init)
+        image = node.image.map(MindyImage.init)
+        webAddress = node.webAddress
+        note = node.note
+        markers = node.markers.isEmpty ? nil : node.markers.map(\.id)
     }
 
     var shapeProblem: String? {
-        guard let rightCount else { return nil }
-        if ownLayout != .map {
-            return "node \(id) has a rightCount but not the map layout."
+        if let rightCount {
+            if ownLayout != .map {
+                return "node \(id) has a rightCount but not the map layout."
+            }
+            if rightCount < 0 {
+                return "node \(id) has a negative rightCount."
+            }
         }
-        return rightCount < 0 ? "node \(id) has a negative rightCount." : nil
+        if let titleRuns, titleRuns.map(\.text).joined() != title {
+            return "the titleRuns of node \(id) don't spell its title."
+        }
+        if let image, !(image.width > 0 && image.height > 0) {
+            return "the image of node \(id) has no area."
+        }
+        if let unknown = markers?.first(where: { Marker(id: $0) == nil }) {
+            return "node \(id) has the marker \(unknown), which Mindy doesn't know."
+        }
+        return nil
     }
 
-    var node: Node {
+    func node(images: [String: Data]) -> Node {
         var node = Node(id: NodeID(value: id), position: position.map { CGPoint(x: $0.x, y: $0.y) })
         node.title = title
         node.color = color?.color
@@ -236,7 +281,70 @@ private struct MindyNode: Codable {
         node.ownTheme = ownTheme.map(ThemeID.init)
         node.isFolded = isFolded ?? false
         node.ownLayout = ownLayout.map { $0.layout(rightCount: rightCount) }
+        node.titleRuns = titleRuns.map { TitleRun.normalized($0.map(\.run)) } ?? []
+        node.image = image.map { NodeImage(data: images[$0.file]!, size: CGSize(width: $0.width, height: $0.height)) }
+        node.webAddress = webAddress
+        node.note = note
+        node.markers = markers?.compactMap(Marker.init(id:)) ?? []
         return node
+    }
+}
+
+private struct MindyTitleRun: Codable {
+    let text: String
+    let format: MindyTextFormat?
+
+    init(_ run: TitleRun) {
+        text = run.text
+        format = run.format == TextFormat() ? nil : MindyTextFormat(run.format)
+    }
+
+    var run: TitleRun {
+        TitleRun(text: text, format: format?.format ?? TextFormat())
+    }
+}
+
+private struct MindyTextFormat: Codable {
+    let fontFamily: String?
+    let fontSize: Double?
+    let fontWeight: Int?
+    let italic: Bool?
+    let color: MindyColor?
+    let underline: Bool?
+    let strikethrough: Bool?
+
+    init(_ format: TextFormat) {
+        fontFamily = format.fontFamily
+        fontSize = format.fontSize
+        fontWeight = format.fontWeight
+        italic = format.italic
+        color = format.color.map(MindyColor.init)
+        underline = format.underline
+        strikethrough = format.strikethrough
+    }
+
+    var format: TextFormat {
+        TextFormat(
+            fontFamily: fontFamily, fontSize: fontSize, fontWeight: fontWeight, italic: italic, color: color?.color,
+            underline: underline, strikethrough: strikethrough
+        )
+    }
+}
+
+/// `file` is the zip entry holding the image's bytes.
+private struct MindyImage: Codable {
+    let file: String
+    let width: Double
+    let height: Double
+
+    init(_ image: NodeImage) {
+        file = Self.file(of: image.data)
+        width = image.size.width
+        height = image.size.height
+    }
+
+    static func file(of data: Data) -> String {
+        "images/" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
 

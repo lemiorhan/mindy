@@ -7,6 +7,8 @@ final class MindMapDocument: NSDocument {
 
     private(set) var map = MindMap()
     var importedFrom: URL?
+    /// What an imported XMind file has that Mindy did not read, shown once as it opens.
+    private var importReport: [String: Int] = [:]
     private weak var canvasView: CanvasView?
 
     /// Every undo step keeps a whole copy of the map (`docs/plan.md`, T8).
@@ -70,8 +72,23 @@ final class MindMapDocument: NSDocument {
         window.center()
         addWindowController(NSWindowController(window: window))
         DispatchQueue.main.async { [weak self] in
-            self?.offerLibraryChanges(in: window)
+            self?.showImportReport(in: window) {
+                self?.offerLibraryChanges(in: window)
+            }
         }
+    }
+
+    /// A window shows one sheet at a time, so the next one waits for this one to close.
+    private func showImportReport(in window: NSWindow, then next: @escaping () -> Void) {
+        guard !importReport.isEmpty else { return next() }
+        let alert = NSAlert()
+        alert.messageText = "Some of this file was not imported."
+        alert.informativeText = importReport.sorted { $0.key < $1.key }
+            .map { "\($0.key): \($0.value)" }
+            .joined(separator: "\n")
+        alert.addButton(withTitle: "OK")
+        importReport = [:]
+        alert.beginSheetModal(for: window) { _ in next() }
     }
 
     /// The map keeps its own copy of each theme it uses. When the library's copy of one
@@ -120,7 +137,9 @@ final class MindMapDocument: NSDocument {
             }
         case Self.xmindType:
             do {
-                map = try MindMap(xmind: data)
+                let imported = try XMindImport(data: data)
+                map = imported.map
+                importReport = imported.skipped
             } catch {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedFailureReasonErrorKey: error.message])
             }
