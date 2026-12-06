@@ -139,6 +139,10 @@ yazıldıkları task'ta bu adı alır.
 | Kısmi biçim: run'lar ve her birinin biçimi | `Node.titleRuns` (`TitleRun`, `TextFormat`) |
 | Bir node'un kutusunda çizilenler: resim, marker'lar, başlık, ikonlar | `NodeFace` |
 | İçe aktarma raporu | `XMindImport.skipped` |
+| Arama | `search(_:)` |
+| Bir node'u gizleyen katlamaları açmak | `reveal(_:)` |
+| Merkez listesi | `centerList()` |
+| Mini harita | `Minimap` |
 | Renk akışı | `ColorFlow`, `colorFlow()` |
 | Renk akışında bir node'un ya da link'in rengi | `FlowColor` |
 | Node rengi | `Node.color` |

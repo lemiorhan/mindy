@@ -139,6 +139,24 @@ XMind dosyası açılınca bir kez çıkan liste. Dosyada olup Mindy'nin okumad�
 her şeyi, dosyada kaç yerde geçtiğiyle yazar.
 _Kullanma_: uyarı, log
 
+## Gezinme
+
+**Arama**:
+Başlığında ya da notunda yazılan metin geçen node'ları bulmak. Büyük-küçük
+harf, şapka ve i'nin noktası sayılmaz: "isik" "Işık"ı bulur. Katlamanın
+gizlediği node'lar da bulunur.
+_Kullanma_: find, filtre
+
+**Merkez listesi**:
+Kenar çubuğunda haritanın merkez node'larının listesi. Her merkez node,
+merkez başlığı varsa onunla, yoksa kendi başlığıyla görünür.
+_Kullanma_: sayfa listesi, sheet listesi
+
+**Mini harita**:
+Kenar çubuğunun altında tuvalin tamamının küçük çizimi. Node'lar yazısız,
+renkli kutulardır. Ekranda görünen kısım bir çerçeveyle gösterilir.
+_Kullanma_: minimap, navigator, overview
+
 ## Renk ve stil
 
 **Renk akışı**:

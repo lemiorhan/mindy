@@ -901,6 +901,60 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
 - **Arayüz:** Kenar çubuğunda merkez listesi, mini harita ve arama.
 - `EVAL test=e2e: aramayla bulunan node seçiliyor ve görünen alana geliyor`
 
+#### Yapılan (2026-12-04)
+
+- Kararlar `docs/kararlar.md`'de, "İlk sürümdeki ek özellikler" altında.
+- Model: `search(_:)`, `reveal(_:)` ve `centerList()`
+  `MindMap+Navigation.swift`'te. Mini haritanın geometrisi ve renkleri
+  `Minimap`'te. İkisi de AppKit'e bağlı değil.
+- Arama kuralı: önce "ı" "i" olur, sonra metin Türkçe olmayan bir locale'de
+  (`en_US_POSIX`) katlanır. Foundation'ın kendi seçenekleri "isik" ile
+  "Işık"ı hiçbir locale'de eşleştirmedi. Türkçe locale "I"yı "ı" yapıyor,
+  öteki locale'ler "ı"yı "i"den ayrı tutuyor. Deneme scratchpad'de yapıldı,
+  repo'da değil. Kuralı `NavigationTests` pinliyor.
+- `reveal`, node'a yapı link'leriyle ulaşan bütün node'ların katlamasını
+  açar. Node'un kendi katlaması kalır. Node iki yoldan gizleniyorsa iki yol
+  da açılır. Node zaten görünüyorsa harita değişmez.
+- App: `SidebarViewController` pencerenin kenar çubuğu. Pencere, kenar
+  çubuğunun genişliği kadar büyüdü. Tuvalin genişliği T11'deki gibi kaldı.
+- Pencere açılınca klavye tuvale gider (`initialFirstResponder`). Bu satır
+  olmadan klavye arama alanına gidiyordu (2026-12-04'te denendi).
+  `testTypingAsTheWindowOpensDoesNotGoToTheSearchField` bunu pinliyor.
+- Kenar çubuğu, 4 sayfalı fixture-03 açılıp pencerenin ekran görüntüsüne
+  bakılarak kontrol edildi (2026-12-05). Merkez listesi, arama sonuçları ve
+  mini harita görünüyor.
+
+#### Bilinen eksikler
+
+- Listede ok tuşlarıyla gezmek node'u göstermiyor. Node'u sadece tıklama ve
+  arama alanındaki Return gösteriyor.
+- Bir node gösterildikten sonra klavye kenar çubuğunda kalıyor. Node'u
+  düzenlemek için önce tuvale tıklamak gerekiyor.
+- Liste tuvalde seçili node'u izlemiyor.
+- Arama yazılanı tek parça arar. "plan bütçe" sadece bu iki kelime bu
+  sırayla yan yana geçerse bulunur.
+- Mini harita her kaydırmada bütün kutuları yeniden çiziyor. Bunun en büyük
+  arşiv haritasında ne kadar sürdüğü ölçülmedi.
+
+#### Testler
+
+- `EVAL test=MindyUITests/NavigationTests.swift`.
+  `testANodeFoundBySearchIsSelectedAndScrolledIntoView`'da Edit > Find… ile
+  aranan node seçiliyor. Node'un çerçevesi tuvalin ekranda görünen alanına
+  giriyor. Aramadan önce bu alanın dışında olduğu da assert ediliyor.
+- Aynı dosyadaki öteki testler:
+  - katlı node'un bulunması, açılması ve undo ile yeniden katlanması;
+  - merkez listesinin sırası ve satıra tıklamak;
+  - mini haritaya tıklamak ve üstünde sürüklemek;
+  - pencere açılınca klavyenin tuvale gitmesi;
+  - Find'ın gizli kenar çubuğunu açması ve yazılan başlığın editörünü
+    kapatması.
+- `MindyCore/Tests/MindyCoreTests/NavigationTests.swift`:
+  - arama kuralı;
+  - `reveal`;
+  - merkez listesi ve XMind'daki sayfa sırası;
+  - `Minimap`'in geometrisi ve renkleri.
+
 ### T13. Dışa verme
 
 - **Arayüz:** PNG ve PDF, haritanın tamamı ya da seçili bir kısmı.

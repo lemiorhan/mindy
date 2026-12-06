@@ -238,6 +238,36 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         )
     }
 
+    // MARK: Navigation
+
+    /// The part of the canvas on screen, in canvas points.
+    var visibleCanvasRect: CGRect {
+        guard let clip = enclosingScrollView?.contentView else { return .null }
+        return clip.bounds.offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    /// Selects the node and scrolls it to the middle of the window, at the same zoom.
+    /// Unfolding a node that hides it is an undo step.
+    func reveal(_ id: NodeID) {
+        edit("Unfold") { $0.reveal(id) }
+        linkSelection = []
+        selection = [id]
+        let box = canvas.boxes[id]!
+        center(on: CGPoint(x: box.midX, y: box.midY))
+    }
+
+    /// `point` is in canvas points.
+    func center(on point: CGPoint) {
+        guard let scrollView = enclosingScrollView else { return }
+        let clip = scrollView.contentView
+        let centered = CGRect(
+            x: point.x - origin.x - clip.bounds.width / 2, y: point.y - origin.y - clip.bounds.height / 2,
+            width: clip.bounds.width, height: clip.bounds.height
+        )
+        clip.scroll(to: clip.constrainBoundsRect(centered).origin)
+        scrollView.reflectScrolledClipView(clip)
+    }
+
     // MARK: Editing
 
     /// Makes the change on a copy of the map and hands the copy to the document, which
@@ -619,7 +649,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         editor.textView.frame = area.frame.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -2, dy: 0)
     }
 
-    private func endEditing() {
+    func endEditing() {
         guard let editor else { return }
         self.editor = nil
         content.editing = nil

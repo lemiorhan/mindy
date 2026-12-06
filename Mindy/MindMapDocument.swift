@@ -10,6 +10,8 @@ final class MindMapDocument: NSDocument {
     /// What an imported XMind file has that Mindy did not read, shown once as it opens.
     private var importReport: [String: Int] = [:]
     private weak var canvasView: CanvasView?
+    private weak var sidebar: SidebarViewController?
+    private weak var sidebarItem: NSSplitViewItem?
 
     /// Every undo step keeps a whole copy of the map (`docs/plan.md`, T8).
     override init() {
@@ -41,13 +43,15 @@ final class MindMapDocument: NSDocument {
     }
 
     override func makeWindowControllers() {
+        let size = NSSize(width: 1024 + SidebarViewController.width, height: 720)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1024, height: 720),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
         let scrollView = NSScrollView(frame: window.contentLayoutRect)
+        scrollView.setAccessibilityIdentifier("canvasArea")
         scrollView.contentView = CenteringClipView()
         scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = true
@@ -58,14 +62,22 @@ final class MindMapDocument: NSDocument {
         scrollView.documentView = canvasView
         let canvasController = NSViewController()
         canvasController.view = scrollView
+        let sidebar = SidebarViewController()
+        let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
+        sidebarItem.minimumThickness = SidebarViewController.width
+        self.sidebar = sidebar
+        self.sidebarItem = sidebarItem
         let inspector = InspectorViewController()
         let split = NSSplitViewController()
+        split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(NSSplitViewItem(viewController: canvasController))
         let inspectorItem = NSSplitViewItem(inspectorWithViewController: inspector)
         inspectorItem.minimumThickness = InspectorViewController.width
         split.addSplitViewItem(inspectorItem)
         window.contentViewController = split
-        window.setContentSize(NSSize(width: 1024, height: 720))
+        window.setContentSize(size)
+        window.initialFirstResponder = canvasView
+        sidebar.canvasView = canvasView
         inspector.canvasView = canvasView
         window.layoutIfNeeded()
         fit(canvasView, in: scrollView)
@@ -76,6 +88,12 @@ final class MindMapDocument: NSDocument {
                 self?.offerLibraryChanges(in: window)
             }
         }
+    }
+
+    @objc func showSearch(_ sender: Any?) {
+        canvasView?.endEditing()
+        sidebarItem?.isCollapsed = false
+        sidebar?.focusSearch()
     }
 
     /// A window shows one sheet at a time, so the next one waits for this one to close.

@@ -205,7 +205,26 @@ anlamlarıyla kullanılıyor.
 
 ## İlk sürümdeki ek özellikler
 
-- Arama
+- Arama. Ayrıntıları (2026-12-04):
+  - Node'un başlığında ve notunda aranır. Büyük-küçük harf, şapka ve i'nin
+    noktası sayılmaz: "isik" yazmak "Işık"ı bulur.
+  - Katlamanın gizlediği node'lar da bulunur. Böyle bir node seçilince onu
+    gizleyen katlamalar açılır. Açmak bir undo adımı.
+  - Arama alanı kenar çubuğunun en üstünde. Edit > Find… (⌘F) oraya gider.
+    Kenar çubuğu gizliyse onu açar. Bir başlık yazılırken basılırsa
+    düzenlemeyi bitirir, yazılan başlıkta kalır.
+  - Arama alanı boşken altındaki liste merkez listesidir. Doluyken bulunan
+    node'ları, oluşturulma sırasıyla gösterir.
+  - Listede bir satıra tıklamak node'u seçer ve zoom'u değiştirmeden
+    ekranın ortasına getirir. Arama alanında Return ilk satır için aynısını
+    yapar.
 - PNG/PDF dışa verme: haritanın tamamı ya da seçili bir kısmı
-- Kenar çubuğunda, başlıklarıyla birlikte merkez node listesi
-- Mini harita
+- Kenar çubuğunda, başlıklarıyla birlikte merkez node listesi. Her merkez
+  node merkez başlığıyla, yoksa kendi başlığıyla görünür. Sıra, node'ların
+  oluşturulma sırası. XMind'dan gelen haritada bu, sayfaların sırası
+  (2026-12-04).
+- Mini harita, kenar çubuğunun altında (2026-12-04). Node'lar yazısız
+  kutular. Kutunun rengi node'un dolgusu, dolgusu yoksa renk akışındaki
+  rengi. Mini haritaya tıklamak ya da üstünde sürüklemek tuvalin o yerini
+  ekranın ortasına getirir.
+- View > Show Sidebar (⌃⌘S) kenar çubuğunu açıp kapar (2026-12-04).
