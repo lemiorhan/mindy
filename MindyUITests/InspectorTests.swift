@@ -212,6 +212,8 @@ final class InspectorTests: XCTestCase {
         _ = launch(app, opening: file, library: library)
         let text = "Mindy uses its own theme until the library is fixed, and won't save changes to it."
         XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 10))
+        let reason = NSPredicate(format: "value BEGINSWITH %@ OR label BEGINSWITH %@", "The style library can't be read", "The style library can't be read")
+        XCTAssertTrue(app.dialogs.staticTexts.matching(reason).firstMatch.exists)
         app.dialogs.containing(.staticText, identifier: text).firstMatch.buttons["OK"].click()
 
         app.buttons["saveTheme"].click()

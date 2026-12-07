@@ -1063,9 +1063,10 @@ testlerine baktı.
   `testALibraryThatCannotBeWrittenSaysSoOnce`.
 - Var olan ama okunamayan bir kütüphane dosyası, örneğin okuma izni
   olmayan bir dosya, "dosya yok" sayılıyordu. İlk değişiklikte dosyanın
-  yerine varsayılan kütüphane yazılıyordu: test bunu 2026-12-07'de bugünkü
-  kodla kırmızı olarak gösterdi. Artık bu dosya da içeriği okunamayan dosya
-  gibi korunuyor. Testi `testALibraryMindyMayNotReadIsNotOverwritten`.
+  yerine varsayılan kütüphane, değişiklikle birlikte, yazılıyordu. Test bunu
+  2026-12-07'de düzeltmeden önceki kodla kırmızı olarak gösterdi. Artık bu
+  dosya da içeriği okunamayan dosya gibi korunuyor. Testi
+  `testALibraryMindyMayNotReadIsNotOverwritten`.
 
 ### Testi eklenen davranışlar
 

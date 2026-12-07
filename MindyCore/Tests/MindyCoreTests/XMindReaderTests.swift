@@ -65,9 +65,11 @@ private let twoSheets = """
 
 /// What tools/xmind_count.py counts in a file. An image or a marker the reader leaves
 /// out counts when the import report names it, so nothing goes missing without a trace.
-/// A skipped relationship does not count: the archive has none whose end is a summary or
-/// a callout, so a relationship the reader skips there is a reader defect. A file that
-/// has one fails here by design, and its relationships need counting apart.
+/// A skipped relationship does not count. The archive has none of the relationships the
+/// reader skips by design: none ends on a summary, a callout or something missing from
+/// the file, and none goes from a node to itself. So a relationship the reader skips there
+/// is a reader defect. A file that has one fails here by design, and its relationships
+/// need counting apart.
 struct Counts: Decodable, Equatable, CustomStringConvertible {
     let nodes: Int
     let relationships: Int

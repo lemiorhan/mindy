@@ -32,6 +32,15 @@ anlamlarıyla kullanılıyor.
   koduyla seçilecek.
 - Paletler ve temalar kütüphanede saklanacak ve her haritada
   kullanılabilecek.
+- Kütüphane dosyası kullanıcının dosyası (2026-12-07):
+  - Dosya yoksa Mindy kendi varsayılan kütüphanesiyle başlar. Dosyayı
+    kütüphane ilk değiştiğinde yazar.
+  - Dosya var ama okunamıyorsa Mindy bir uyarı gösterir ve kendi temasını
+    kullanır. O dosyanın üstüne hiç yazmaz. İçeriği bozuk bir dosya da,
+    okuma izni olmayan bir dosya da böyle.
+  - Dosya yazılamazsa Mindy bir kez uyarır. Yeniden açılana kadar
+    kütüphaneyi yazmayı bırakır. Değişiklikler o zamana kadar sadece
+    bellekte kalır.
 - Bir harita, kullandığı tema ve paletlerin bir kopyasını içinde taşıyacak.
   Böylece kütüphanede silinen ya da değişen bir tema haritanın görünüşünü
   bozmaz.
@@ -206,8 +215,8 @@ anlamlarıyla kullanılıyor.
   summary ya da callout olabilir, ya da dosyada hiç olmayabilir. Bir node'dan
   kendisine giden ok da atlanır ve raporlanır, çünkü Mindy'de böyle bir link
   yok. İki durumda da dosya yine açılır. Bu, ADR 0001'in "İçe aktarmanın
-  taşımadığı her şey atlanır" kuralının sonucu. Önceden böyle bir dosya hiç açılmıyordu
-  (2026-12-07).
+  taşımadığı her şey atlanır" kuralının sonucu. Önceden böyle bir dosya hiç
+  açılmıyordu (2026-12-07).
 
 ## İlk sürümdeki ek özellikler
 
