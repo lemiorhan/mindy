@@ -36,6 +36,9 @@ xcodegen generate
   - Undo'nun maliyetini en büyük haritada ölçüp yazdıran test. Sonuçları
     `docs/plan.md`, T8'de:
     `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter UndoCostTests`
+  - En büyük haritayı PNG ve PDF olarak dışa verip süresini yazdıran test.
+    Sonuçları `docs/plan.md`, T13'te:
+    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter ExportCostTests`
 - `tools/` altındaki Python script'lerinin testleri:
   `python3 -I -m unittest discover -s tools`
 - Bir fixture'ı yeniden üretmek iki adım. Önce orijinal anonimleştirilir:
@@ -143,6 +146,9 @@ yazıldıkları task'ta bu adı alır.
 | Bir node'u gizleyen katlamaları açmak | `reveal(_:)` |
 | Merkez listesi | `centerList()` |
 | Mini harita | `Minimap` |
+| Dışa verme | `CanvasExport` |
+| Seçim | `CanvasLayer.selection`, `CanvasLayer.linkSelection` |
+| Seçili kısım | `Canvas.part(from:)` |
 | Renk akışı | `ColorFlow`, `colorFlow()` |
 | Renk akışında bir node'un ya da link'in rengi | `FlowColor` |
 | Node rengi | `Node.color` |
@@ -172,8 +178,11 @@ yazıldıkları task'ta bu adı alır.
   link'in bir "yapıya katılır" ayarı var (ADR 0002).
 - Renk akışı, seviye, yerleşim, katlama ve tema sadece yapı link'lerini izler.
   İlişki link'leri bunların hiçbirini etkilemez.
-- İki invariant var, ve türetilen bütün kurallar ancak bu ikisi tutunca
-  tanımlı oluyor:
+- Haritanın uyması gereken kurallar, yani invariant'lar, şuralarda listeli:
+  okuyucunun reddettiği dosyalar için `MindMap+Mindy.swift`'te
+  `problem(nodes:links:)`, düzenleme komutlarının bozmadığı kurallar için
+  `MapInvariantTests.swift`'te `brokenInvariants(_:)`. Türetilen bütün
+  kurallar ancak bunlar tutunca tanımlı oluyor. Aralarında şunlar var:
   - Yapı link'leri döngü kurmaz.
   - Merkez node yapı link'i almaz.
 - Yapı link'i almayan her node'un, yani merkez node'un ve serbest node'un,

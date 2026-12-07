@@ -36,8 +36,7 @@ extension MindMap {
     }
 
     public func levels() -> [NodeID: Level] {
-        let (sources, targets) = structuralAdjacency()
-        return levels(sources: sources)
+        levels(sources: structuralAdjacency().sources)
     }
 
     func levels(sources: [NodeID: [NodeID]]) -> [NodeID: Level] {

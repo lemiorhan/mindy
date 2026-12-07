@@ -499,6 +499,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     @objc func startDrawingLink(_ sender: Any?) {
         guard let id = onlySelected else { return NSSound.beep() }
         endEditing()
+        endLinking()
         linkSource = id
         NSCursor.crosshair.push()
     }

@@ -5,7 +5,8 @@ import CoreGraphics
 ///
 /// In an unbalanced map no main node changes side unless it is dragged there
 /// (docs/kararlar.md, "Yerleşim"), so every command that adds a node to a map's stack
-/// or takes one out of it counts the map's right side again.
+/// or takes one out of it counts the map's right side again. `reorder` does not: its
+/// caller passes the right side the drag ends with.
 extension MindMap {
     @discardableResult
     public mutating func addFreeNode(at place: CGPoint) -> NodeID {

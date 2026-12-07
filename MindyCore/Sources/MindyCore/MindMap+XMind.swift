@@ -7,8 +7,6 @@ public enum XMindReadError: Error, Equatable, Sendable {
     case notAZip
     case noContent
     case unreadableContent(String)
-    case relationshipEndMissing
-    case relationshipToItself
 
     public var message: String {
         switch self {
@@ -18,10 +16,6 @@ public enum XMindReadError: Error, Equatable, Sendable {
             "This XMind file has neither a content.json nor a content.xml."
         case .unreadableContent(let reason):
             "The content of this XMind file can't be read: \(reason)"
-        case .relationshipEndMissing:
-            "A relationship in this XMind file points to a topic that isn't in the file."
-        case .relationshipToItself:
-            "A relationship in this XMind file starts and ends on the same topic."
         }
     }
 }
@@ -101,6 +95,16 @@ private struct SheetReading {
             names.insert("Relationship titles")
         }
         report(names)
+    }
+
+    /// An end can be a summary or a callout, which the reader makes no node of.
+    mutating func skipRelationshipToAMissingNode() {
+        report(["Relationships to nodes that aren't imported"])
+    }
+
+    /// Mindy has no link from a node to itself.
+    mutating func skipRelationshipToItself() {
+        report(["Relationships from a node to itself"])
     }
 
     /// XMind itself does not draw a position this reader leaves out, nor runs that do
@@ -193,7 +197,7 @@ extension MindMap {
         var sheetNodes: [[NodeID]] = []
         for sheet in sheets {
             var reading = SheetReading(archive: archive, placesMainNodes: sheet.topicPositioning == "free", skipped: skipped)
-            sheetNodes.append(try add(sheet, &reading))
+            sheetNodes.append(add(sheet, &reading))
             skipped = reading.skipped
         }
         arrange(sheetNodes)
@@ -203,7 +207,7 @@ extension MindMap {
     /// at its XMind position, which is taken to be relative to the center. The sheet's
     /// theme goes to its center and free nodes (docs/kararlar.md, "XMind'dan içe
     /// aktarma"), and the first sheet's theme is also the map's, for nodes added later.
-    private mutating func add(_ sheet: XMindSheet, _ reading: inout SheetReading) throws(XMindReadError) -> [NodeID] {
+    private mutating func add(_ sheet: XMindSheet, _ reading: inout SheetReading) -> [NodeID] {
         let theme = Theme(xmind: sheet.theme, sheetStyle: sheet.style?.properties ?? XMindProperties())
         if nodes.isEmpty {
             themes = [theme.id: theme]
@@ -222,9 +226,13 @@ extension MindMap {
         for relationship in sheet.relationships ?? [] {
             reading.count(relationship)
             guard let source = nodeIDs[relationship.end1Id], let target = nodeIDs[relationship.end2Id] else {
-                throw .relationshipEndMissing
+                reading.skipRelationshipToAMissingNode()
+                continue
             }
-            guard source != target else { throw .relationshipToItself }
+            guard source != target else {
+                reading.skipRelationshipToItself()
+                continue
+            }
             var link = Link(id: makeLinkID(), source: source, target: target, isStructural: false)
             link.sourceControlPoint = relationship.controlPoints?["0"]?.point
             link.targetControlPoint = relationship.controlPoints?["1"]?.point

@@ -183,6 +183,17 @@ struct NodeFaceTests {
         #expect(NodeImage(data: Data("not an image".utf8)) == nil)
     }
 
+    /// 320 / 700 of one pixel rounds to nothing, and a Mindy file refuses an image with no area.
+    @Test func anImageShrunkBelowAPointKeepsOnePointAndTheMapOpensAgain() throws {
+        let line = try #require(NodeImage(data: redOverBluePNG(width: 1, height: 700), maxSide: 320))
+        #expect(line.size == CGSize(width: 1, height: 320))
+        var map = MindMap()
+        let node = map.addFreeNode(at: .zero)
+        map.setImage(line, of: node)
+
+        #expect(try MindMap(mindy: map.mindyData()).nodes[node]?.image == line)
+    }
+
     /// 9 priorities, 10 task steps, and flags and stars in 10 colors.
     @Test func everyMarkerIsDrawnAndNoTwoAlike() {
         #expect(Marker.all.count == 9 + 10 + 10 + 10)
@@ -191,5 +202,62 @@ struct NodeFaceTests {
         }
         #expect(drawings.allSatisfy { $0.data.contains { $0 != 0 } })
         #expect(Set(drawings).count == Marker.all.count)
+    }
+
+    @Test func theWebAddressAndTheNoteIconsAreBothDrawn() {
+        let (bitmap, parts) = drawn(face(webAddress: true, note: true))
+
+        #expect(parts.icons.count == 2)
+        #expect(bitmap.pixels(in: parts.icons[0]).contains { $0[3] > 128 })
+        #expect(bitmap.pixels(in: parts.icons[1]).contains { $0[3] > 128 })
+    }
+
+    // MARK: Box and fold badge
+
+    /// A 100 × 40 box with a red border 4 points wide inside it, so the outline runs 2
+    /// points in and covers 0 to 4. A pixel's center is half a point past its corner.
+    @Test func eachBoxShapeIsFilledAndBorderedInsideTheBox() {
+        let red = RGBAColor(red: 1, green: 0, blue: 0)
+        func box(_ shape: NodeShape) -> Bitmap {
+            let look = NodeLook(
+                color: red, fill: RGBAColor(red: 0, green: 1, blue: 0), text: red, border: red, borderWidth: 4, shape: shape, textStyle: style
+            )
+            let layer = TextLayer(face: NodeFace(title: ""), look: look, frame: CGRect(x: 0, y: 0, width: 100, height: 40))
+            return Bitmap(width: 100, height: 40) { layer.draw(in: $0) }
+        }
+        let isGreen = { (pixel: [UInt8]) in pixel[0] < 60 && pixel[1] > 200 && pixel[2] < 60 && pixel[3] > 200 }
+        let isClear = { (pixel: [UInt8]) in pixel[3] == 0 }
+        let rect = box(.rect), rounded = box(.roundedRect), capsule = box(.capsule), ellipse = box(.ellipse), underline = box(.underline)
+
+        #expect(isRed(rect[1, 1]))
+        #expect(isGreen(rect[50, 20]))
+        // The corner's arc is centered at (8, 8) with radius 6, so the outline covers 4 to 8 from it.
+        #expect(isClear(rounded[1, 1]))
+        #expect(isRed(rounded[4, 4]))
+        // The left end's arc is centered at (20, 20) with radius 18.
+        #expect(isClear(capsule[4, 4]))
+        #expect(isRed(capsule[2, 20]))
+        #expect(isRed(capsule[50, 1]))
+        // Centered at (50, 20), 48 by 18: at x = 20.5 its top is at y = 5.8.
+        #expect(isClear(ellipse[20, 1]))
+        #expect(isRed(ellipse[50, 1]))
+        #expect(isGreen(ellipse[50, 20]))
+        #expect(isRed(underline[50, 38]))
+        #expect(isClear(underline[50, 20]))
+        #expect(isClear(underline[1, 1]))
+    }
+
+    /// A capsule 22 × 16, so its ends are arcs of radius 8 centered at (8, 8) and (14, 8).
+    /// The left arc crosses pixel (0, 4) near x = 0.8, so at most a fifth of it is inked;
+    /// a smaller radius inks all of it.
+    @Test func aFoldBadgeIsACapsuleOfItsColorWithItsCountInWhite() {
+        let badge = FoldBadgeLayer(count: 5, color: RGBAColor(red: 0, green: 0, blue: 1), frame: CGRect(x: 0, y: 0, width: 22, height: 16))
+        let bitmap = Bitmap(width: 22, height: 16) { badge.draw(in: $0) }
+
+        #expect(isBlue(bitmap[3, 8]))
+        #expect(isBlue(bitmap[18, 8]))
+        #expect(bitmap[0, 0][3] == 0)
+        #expect(bitmap[0, 4][3] < 64)
+        #expect(bitmap.pixels(in: CGRect(x: 0, y: 0, width: 22, height: 16)).contains { $0.allSatisfy { $0 > 200 } })
     }
 }

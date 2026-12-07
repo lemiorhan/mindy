@@ -157,6 +157,23 @@ Kenar çubuğunun altında tuvalin tamamının küçük çizimi. Node'lar yazıs
 renkli kutulardır. Ekranda görünen kısım bir çerçeveyle gösterilir.
 _Kullanma_: minimap, navigator, overview
 
+## Dışa verme
+
+**Dışa verme**:
+Haritanın tamamını ya da seçili kısmını PNG ya da PDF dosyası olarak yazmak.
+Dosya tuvalde görüneni çizer, seçimi çizmez. PDF'te yazı metin olarak kalır.
+_Kullanma_: export, çıktı alma
+
+**Seçim**:
+Tuvalde seçilen node'lar ve link'ler. Onlardan ulaşılan node'ları içermez.
+_Kullanma_: selection
+
+**Seçili kısım**:
+Seçili node'lar, onların yapı link'leriyle ulaşılan ve ekranda görünen
+node'lar, ve iki ucu da bunların içinde olan link'ler. Katlamanın gizlediği
+bir node'un ötesine geçilmez.
+_Kullanma_: alt ağaç
+
 ## Renk ve stil
 
 **Renk akışı**:

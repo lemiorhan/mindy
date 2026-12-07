@@ -91,6 +91,11 @@ final class ContentTests: XCTestCase {
     @MainActor
     private func saved(_ title: String, in file: URL, app: XCUIApplication, where done: @escaping ([String: Any]) -> Bool) -> [String: Any]? {
         app.typeKey("s", modifierFlags: .command)
+        return written(title, in: file, where: done)
+    }
+
+    /// Waits until the saved node titled `title` passes `done`.
+    private func written(_ title: String, in file: URL, where done: @escaping ([String: Any]) -> Bool) -> [String: Any]? {
         var found: [String: Any]?
         let written = expectation(for: NSPredicate { _, _ in
             guard let data = try? self.run("/usr/bin/unzip", ["-p", file.lastPathComponent, "map.json"]),
@@ -176,6 +181,42 @@ final class ContentTests: XCTestCase {
         XCTAssertEqual(plan?["webAddress"] as? String, "https://example.com")
         XCTAssertEqual(plan?["note"] as? String, "Call the team")
         XCTAssertNotNil(saved("Task", in: file, app: app) { $0["note"] == nil && $0["webAddress"] == nil && $0["titleRuns"] == nil })
+    }
+
+    /// Saving does not wait for the field to lose the keyboard.
+    @MainActor
+    func testAWebAddressOrANoteStillBeingTypedIsSaved() throws {
+        let file = try map()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        node("Plan", in: canvas).click()
+
+        let address = app.textFields["webAddress"]
+        address.click()
+        address.typeText("https://example.com")
+        XCTAssertEqual(saved("Plan", in: file, app: app) { $0["webAddress"] != nil }?["webAddress"] as? String, "https://example.com")
+
+        let note = app.textViews["note"]
+        note.click()
+        note.typeText("Call the team")
+        XCTAssertEqual(saved("Plan", in: file, app: app) { $0["note"] != nil }?["note"] as? String, "Call the team")
+    }
+
+    @MainActor
+    func testClosingTheWindowWhileANoteIsBeingTypedAsksToSaveIt() throws {
+        let file = try map()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        node("Plan", in: canvas).click()
+        let note = app.textViews["note"]
+        note.click()
+        note.typeText("Call the team")
+
+        app.typeKey("w", modifierFlags: .command)
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        sheet.buttons["Save"].click()
+        XCTAssertEqual(written("Plan", in: file) { $0["note"] != nil }?["note"] as? String, "Call the team")
     }
 
     /// A free node's font in the default theme is the system font at weight 400, so Bold

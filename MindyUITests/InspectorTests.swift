@@ -199,6 +199,74 @@ final class InspectorTests: XCTestCase {
         waitForLibrary(["mindy"])
     }
 
+    /// The library is the user's own file: one Mindy cannot read is left as it is. The
+    /// library changes before Remove from Library is enabled, so the file would be
+    /// written by then.
+    @MainActor
+    func testALibraryMindyCannotReadIsNotOverwritten() throws {
+        let file = try map(mainFill: color(0x12, 0xAB, 0x34))
+        let library = folder.appending(path: "Library.json")
+        let unreadable = Data("not a library".utf8)
+        try unreadable.write(to: library)
+        let app = XCUIApplication()
+        _ = launch(app, opening: file, library: library)
+        let text = "Mindy uses its own theme until the library is fixed, and won't save changes to it."
+        XCTAssertTrue(app.staticTexts[text].waitForExistence(timeout: 10))
+        app.dialogs.containing(.staticText, identifier: text).firstMatch.buttons["OK"].click()
+
+        app.buttons["saveTheme"].click()
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: app.buttons["removeTheme"])], timeout: 10)
+        XCTAssertEqual(try Data(contentsOf: library), unreadable)
+    }
+
+    /// A library Mindy has no permission to read is the user's file all the same. Its
+    /// content is a library Mindy could read, so only the permission keeps it from being used.
+    @MainActor
+    func testALibraryMindyMayNotReadIsNotOverwritten() throws {
+        let file = try map(mainFill: color(0x12, 0xAB, 0x34))
+        let library = try library(themes: [])
+        let original = try Data(contentsOf: library)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: library.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: library.path) }
+        let app = XCUIApplication()
+        _ = launch(app, opening: file, library: library)
+        let text = "Mindy uses its own theme until the library is fixed, and won't save changes to it."
+        // Without the warning the file must still be compared: losing it is the failure that matters.
+        let warned = app.staticTexts[text].waitForExistence(timeout: 10)
+        if warned {
+            app.dialogs.containing(.staticText, identifier: text).firstMatch.buttons["OK"].click()
+        }
+
+        app.buttons["saveTheme"].click()
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: app.buttons["removeTheme"])], timeout: 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: library.path)
+        XCTAssertEqual(try Data(contentsOf: library), original)
+        XCTAssertTrue(warned)
+    }
+
+    /// The library file is missing, so Mindy starts from its default library, but its
+    /// folder takes no new files. Saying so once is enough: the next change is not written.
+    @MainActor
+    func testALibraryThatCannotBeWrittenSaysSoOnce() throws {
+        let file = try map(mainFill: color(0x12, 0xAB, 0x34))
+        let locked = folder.appending(path: "locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+        let app = XCUIApplication()
+        _ = launch(app, opening: file, library: locked.appending(path: "Library.json"))
+        let message = app.staticTexts["Mindy couldn't save the library."]
+
+        app.buttons["saveTheme"].click()
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        app.dialogs.containing(.staticText, identifier: "Mindy couldn't save the library.").firstMatch.buttons["OK"].click()
+        wait(for: [expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: message)], timeout: 10)
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: app.buttons["removeTheme"])], timeout: 10)
+        app.buttons["removeTheme"].click()
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == false"), evaluatedWith: app.buttons["removeTheme"])], timeout: 10)
+        XCTAssertFalse(message.waitForExistence(timeout: 3))
+    }
+
     /// The hex is typed in lower case and without "#".
     @MainActor
     func testAFillTypedAsHexIsTheSelectedNodesOwnFillInTheSavedFile() throws {

@@ -6,9 +6,9 @@ The rules come from docs/plan.md, "Doğrulama yaklaşımı":
 - A string survives only when its path matches ALLOWED_PATHS. Every other string becomes fake text
   of the same length, with its whitespace and letter case in place, so a field this script does not
   know is faked too. Numbers and booleans are kept.
-- The fixture keeps only the zip entries this script writes. The thumbnail and every image a topic
-  shows become solid images of the same size, and the images get neutral names, since a file name
-  is content too.
+- The fixture keeps only the zip entries this script writes. `Thumbnails/thumbnail.png`, in either
+  format, and every image a topic shows become solid images of the same size, and the images get
+  neutral names, since a file name is content too. Any other thumbnail is not written.
 - The runs of an attributedTitle that spell their title are cut from the title's fake text, so they
   still spell it and Mindy still reads their format.
 - The leak check does not trust ALLOWED_PATHS. It collects every text of the original and fails if

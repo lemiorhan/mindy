@@ -45,7 +45,8 @@ public struct NodeImage: Equatable, Sendable {
         self.size = size
     }
 
-    /// At its own size in pixels, made smaller to fit `maxSide` if it does not.
+    /// At its own size in pixels, made smaller to fit `maxSide` if it does not. A side
+    /// stays at least 1, since a Mindy file refuses an image with no area.
     /// Nil when the data is not an image.
     public init?(data: Data, maxSide: CGFloat = .infinity) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -55,7 +56,7 @@ public struct NodeImage: Equatable, Sendable {
               width > 0, height > 0
         else { return nil }
         let scale = min(1, maxSide / max(width, height))
-        self.init(data: data, size: CGSize(width: (width * scale).rounded(), height: (height * scale).rounded()))
+        self.init(data: data, size: CGSize(width: max(1, (width * scale).rounded()), height: max(1, (height * scale).rounded())))
     }
 }
 

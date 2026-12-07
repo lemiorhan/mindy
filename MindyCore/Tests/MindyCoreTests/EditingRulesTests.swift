@@ -383,6 +383,46 @@ struct EditingRulesTests {
         #expect(map.link(link)?.style == LinkStyle(color: red))
     }
 
+    @Test func aMarkerReplacesTheMarkerOfItsFamilyAndTogglesItself() {
+        var map = MindMap()
+        let node = map.addFreeNode(at: .zero)
+        let red = Marker(id: "flag-red")!, blue = Marker(id: "flag-blue")!, star = Marker(id: "star-red")!
+
+        map.toggleMarker(red, of: node)
+        map.toggleMarker(star, of: node)
+        map.toggleMarker(blue, of: node)
+        #expect(map.nodes[node]?.markers == [star, blue])
+        map.toggleMarker(blue, of: node)
+        #expect(map.nodes[node]?.markers == [star])
+    }
+
+    @Test func anEmptyNoteOrWebAddressRemovesIt() {
+        var map = MindMap()
+        let node = map.addFreeNode(at: .zero)
+        map.setNote("Due Friday", of: node)
+        map.setWebAddress("https://example.com", of: node)
+        #expect(map.nodes[node]?.note == "Due Friday")
+        #expect(map.nodes[node]?.webAddress == "https://example.com")
+
+        map.setNote("", of: node)
+        map.setWebAddress("", of: node)
+        #expect(map.nodes[node]?.note == nil)
+        #expect(map.nodes[node]?.webAddress == nil)
+    }
+
+    @Test func runsOfTheSameFormatMergeAndEmptyRunsGo() {
+        var map = MindMap()
+        let node = map.addFreeNode(at: .zero)
+        let bold = TextFormat(fontWeight: 700)
+        map.setTitle([
+            TitleRun(text: "Pay", format: bold), TitleRun(text: "", format: TextFormat(italic: true)),
+            TitleRun(text: "ments", format: bold), TitleRun(text: " due"),
+        ], of: node)
+
+        #expect(map.nodes[node]?.title == "Payments due")
+        #expect(map.nodes[node]?.titleRuns == [TitleRun(text: "Payments", format: bold), TitleRun(text: " due")])
+    }
+
     @Test func foldingSetsAndClearsTheFoldedFlag() {
         var map = MindMap()
         let center = map.addFreeNode(at: .zero)

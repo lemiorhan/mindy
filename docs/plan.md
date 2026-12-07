@@ -80,8 +80,11 @@ Kod İngilizce yazılır. Her terimin kodda tek bir karşılığı var. Tablo T2
   - Sahte metin, orijinaliyle aynı uzunlukta. Boşluklar, satır kırılımları
     ve harflerin büyük ya da küçük olması yerinde kalır. Deterministik ve her
     node'da farklı, çünkü testler node'ları bu metinle buluyor.
-  - Zip'te tanımadığı dosyaları atar. Thumbnail'ı aynı boyutta, düz renkli bir
-    resimle değiştirir. Diğer resimler atılır. Fixture dosyalarının adı da
+  - Zip'te tanımadığı dosyaları atar. `Thumbnails/thumbnail.png`'yi, iki
+    formatta da, aynı boyutta düz renkli bir resimle değiştirir. Başka bir
+    thumbnail, örneğin `thumbnail.jpg`, atılır. Node'ların
+    gösterdiği resimler de aynı boyutta düz renkli resimlerle değişir ve nötr
+    bir ad alır. Başka resimler atılır. Fixture dosyalarının adı da
     nötr (`fixture-01.xmind` gibi), çünkü orijinal dosya adı da içerik.
   - Sızıntı kontrolü izin listesine güvenmez. Orijinaldeki metinleri toplar:
     JSON'daki her string, XML'deki her metin ve attribute değeri, ve zip'teki
@@ -656,7 +659,8 @@ a–e Mindy'nin yeni bölmesiyle yeniden sayıldı:
   - Renk panelinde sürükleyerek yapılan değişikliğin tek undo adımı olması.
   - Reset'in node'a elle verilen rengi silmesi.
   - Kütüphane sorusundaki güncellemenin tek undo adımı olması.
-  - Okunamayan bir kütüphane dosyasının üstüne yazılmaması.
+  - Okunamayan bir kütüphane dosyasının üstüne yazılmaması. Bunun testi
+    sonradan eklendi ("Plan sonu review").
   - Her paletin renk panelinde bir renk listesi olarak görünmesi, ve listeyi
     orada değiştirmenin paleti ve onu kullanan temaları değiştirmesi.
   - Aynı adlı temaların ("XMind") seçim listesinde numaralanması.
@@ -960,3 +964,154 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
 - **Arayüz:** PNG ve PDF, haritanın tamamı ya da seçili bir kısmı.
 - `EVAL test=e2e: dışa verilen PDF'ten çıkarılan metin, dışa verilen node'ların
   metinlerini içeriyor`
+
+#### Yapılan (2026-12-06)
+
+- Kararlar `docs/kararlar.md`'de, "İlk sürümdeki ek özellikler" altında.
+- Seçili kısım `Canvas.part(from:)`. Erişim tuvalde çizilen yapı link'leri
+  üstünden hesaplanır, haritadaki bütün yapı link'leri üstünden değil. Yoksa
+  gizli bir node'un ötesindeki, başka bir yoldan görünen bir node, kısma
+  link'siz bir ada olarak girerdi.
+- `CanvasExport` PDF'i ve PNG'yi üretir. Tuvalin katman ağacını
+  (`CanvasLayer`) gezer ve her katmanı Core Graphics'e kendisi çizer.
+  Neyin hangi sırayla çizileceği böylece tek yerde kalıyor:
+  `CanvasLayer.update(to:)`. Bilmediği türde bir katman görürse durur.
+- `CALayer.render(in:)` kullanılmadı. 2026-12-06'da denendi, PDF'ten metin
+  çıkmadı.
+- Ölçüm, en büyük arşiv haritası, 1838 node, `swift test`'in debug
+  build'i (`ExportCostTests`, 2026-12-06):
+  - PNG 16384 × 15259 piksel, 21053 KiB. Üretmek iki koşuda 4,2 ve 3,5
+    saniye sürdü.
+  - PDF 14400 × 13411 nokta, 672 KiB. Üretmek 0,5 ve 0,4 saniye sürdü.
+  - `/usr/bin/time -l` en büyük bellek tepesini 2,0 GB yazdı. Bu,
+    `swift test`'in altındaki en büyük process'in tepesi. Hangi process
+    olduğu ve dışa vermenin kendi payı ayrıca ölçülmedi. Test PNG'yi bir
+    kez de kendisi açıyor. Bitmap'in kendisi 16384 × 15259 × 4 byte,
+    1.000.013.824 byte.
+- Resimli bir node, marker'lar, merkez başlığı ve kesikli bir ilişki link'i
+  olan bir harita ile fixture-03 PNG olarak dışa verilip resme bakıldı
+  (2026-12-06). Resim doğru yönde, hepsi yerinde.
+
+#### Bilinen eksikler
+
+- Dışa verme ana thread'de koşuyor. En büyük haritada pencere PNG için
+  birkaç saniye cevap vermiyor.
+- Seçilen format bir sonraki dışa vermede hatırlanmıyor.
+- Bellek yetmeyince gösterilen hata (`CanvasExport.NotEnoughMemory`) hiç
+  denenmedi. Bitmap'i açamamayı ya da PNG'yi yazamamayı tetikleyen bir test
+  yok. Hatanın pencereye sheet olarak gelişi de denenmedi.
+
+#### Testler
+
+- `EVAL test=MindyUITests/ExportTests.swift`.
+  `testExportingTheMapAsAPDFWritesEveryNodesTitleAsText`'te File > Export…
+  ile PDF yazılıyor. PDFKit'in dosyadan çıkardığı metin bütün node
+  başlıklarını içeriyor.
+- Aynı dosyadaki öteki testler:
+  - sadece seçili kısmın dışa verilmesi;
+  - XMind'dan açılmış, henüz kaydedilmemiş haritanın XMind dosyasının
+    yanına dışa verilmesi;
+  - PNG'nin PDF sayfasının her noktası için 2 piksel olması;
+  - seçim yokken kutunun, node yokken Export…'un kapalı olması.
+- `MindyCore/Tests/MindyCoreTests/ExportTests.swift`:
+  - PDF'teki metin ve katlamanın gizlediği node'un olmaması;
+  - seçili kısım;
+  - PNG ve PDF boyutları ve sınırları;
+  - PNG'deki renklerin yeri: arka plan, node'lar, link'ler, rozetten sonra
+    çizilen ok ucu. PDF'te de arka planın ve node'ların yeri. PDF'ten
+    çıkarılan metin, sayfa ters çizilse de aynı çıkıyor;
+  - seçimin çizilmemesi, bilinmeyen katmanda durmak;
+  - link'lerin Core Animation'ın çizdiği gibi çizilmesi: kalın bir yapı
+    link'i, kesikli ve noktalı birer ilişki link'i. Beklenen resmi Core
+    Animation'ın kendisi (`render(in:)`) çiziyor, dışa verme kodu değil.
+- `NodeFaceTests`'te kutu şekillerinin, kenarlığın, katlama rozetinin ve web
+  adresi ikonunun pikselleri.
+
+## Plan sonu review (2026-12-06)
+
+T1–T13'ün tamamına üç reviewer baktı. Biri modele, formatlara ve içe
+aktarmaya, biri yerleşime, tuvale ve dışa vermeye, biri app'e ve UI
+testlerine baktı.
+
+### Bulunup düzeltilen
+
+- Kendi yerleşimi logic sol olan bir node'un katlama rozeti sağa
+  çiziliyordu. Taraf artık node'un kullandığı yerleşimden geliyor
+  (`layout(of:places:)`). Testi
+  `aFoldedNodeShowsHowManyNodesItHidesOnTheSideItsTargetsGo`.
+- Insert Image ile eklenen çok ince bir resim, örneğin 1 × 700 piksel,
+  kaydediliyor ama dosya bir daha açılmıyordu. Resim 320 noktaya küçülünce
+  kısa kenarı 0'a yuvarlanıyordu. Artık her kenar en az 1 nokta. Testi
+  `anImageShrunkBelowAPointKeepsOnePointAndTheMapOpensAgain`.
+- XMind'da, node olarak alınmayan bir şeye ya da başladığı node'a giden bir
+  ok dosyanın hiç açılmamasına yol açıyordu. Artık o ok atlanıyor ve
+  raporlanıyor (`docs/kararlar.md`). Testleri
+  `aRelationshipToATopicThatIsNotImportedIsSkippedAndReported` ve
+  `aRelationshipFromATopicToItselfIsSkippedAndReported`.
+- Inspector'da yazılmakta olan not ya da web adresi Cmd-S'te dosyaya
+  yazılmıyordu. Alan klavyeyi bırakana kadar bekleniyordu. Artık kaydetmeden
+  önce uygulanıyor. Testi `testAWebAddressOrANoteStillBeingTypedIsSaved`.
+  Not yazılırken pencere kapatılınca kaydetmek soruluyor, ve Save notu
+  dosyaya yazıyor. Bunu `testClosingTheWindowWhileANoteIsBeingTypedAsksToSaveIt`
+  pinliyor. Kaydetmenin neden sorulduğu doğrulanmadı.
+- Draw Link iki kez seçilince artı imleci iki kez açılıyordu, link çizimi
+  bitince de imleç artı kalıyordu. Testi yok, çünkü imleç UI testinden
+  görünmüyor. Kullanıcı 2026-12-07'de bunu testsiz bırakmayı seçti.
+- Kütüphane dosyası yazılamazsa hata sessizce yutuluyordu. Değişiklik
+  bellekte kalıyor, dosyaya girmiyordu. Artık bir kez uyarı çıkıyor, ve
+  Mindy yeniden açılana kadar kütüphane yazılmıyor. Testi
+  `testALibraryThatCannotBeWrittenSaysSoOnce`.
+- Var olan ama okunamayan bir kütüphane dosyası, örneğin okuma izni
+  olmayan bir dosya, "dosya yok" sayılıyordu. İlk değişiklikte dosyanın
+  yerine varsayılan kütüphane yazılıyordu: test bunu 2026-12-07'de bugünkü
+  kodla kırmızı olarak gösterdi. Artık bu dosya da içeriği okunamayan dosya
+  gibi korunuyor. Testi `testALibraryMindyMayNotReadIsNotOverwritten`.
+
+### Testi eklenen davranışlar
+
+- Dışa verilen link'lerin kalınlığı, kesik deseni ve ucu (T13, "Testler").
+- Kutu şekilleri, kenarlık, katlama rozeti ve web adresi ikonu.
+- Bir marker'ın kendi ailesindeki marker'ın yerine geçmesi, boş not ya da
+  web adresinin silinmesi, aynı biçimdeki run'ların birleşmesi ve boş
+  run'ların atılması (`EditingRulesTests`).
+- XMind'dan açılmış bir haritanın XMind dosyasının yanına dışa verilmesi.
+- Okunamayan kütüphane dosyasının üstüne yazılmaması
+  (`testALibraryMindyCannotReadIsNotOverwritten`).
+- Map yerleşimli bir node'un katlama rozetinin sağda durması, ve rozetin
+  köşe yarıçapı.
+- PNG'nin DPI değeri.
+
+### Testi olmayan davranışlar
+
+Bunlar çalışıyor, ama bozulsalar hiçbir test kırmızı olmaz. 2026-12-07'de
+kullanıcı, sadece veri kaybettirebilen davranışa test yazılmasını, geri
+kalanların burada kayda geçmesini seçti.
+
+- Tuvalde:
+  - Tab'ın katlı bir node'u açması;
+  - Shift-Return'ün başlıkta yeni satır açması;
+  - seçili node'a yazınca başlığın yerine geçmesi;
+  - Esc'in sürüklemeyi ve link çizmeyi iptal etmesi;
+  - link'e yakın bir tıklamanın, yakınlaştırılmış tuvalde de link'i seçmesi;
+  - katlama rozetine çift tıklamanın node eklememesi;
+  - Layout menüsü, ve Map seçilince dengenin korunması;
+  - Insert Image…;
+  - merkez işaretinin kaldırılması;
+  - Draw Link iki kez seçilince imlecin bir kez artı olması.
+- Inspector'da ve kütüphanede:
+  - Reset;
+  - link ve arka plan satırları;
+  - renk panelinde bir sürüklemenin tek bir geri alma adımı olması;
+  - kütüphaneden tema almanın tek bir geri alma adımı olması, ve "Keep
+    Map's Copy";
+  - paletler;
+  - tema adlarının numaralanması;
+  - View > Show Inspector;
+  - not alanı hâlâ klavyedeyken, Cmd-S'ten sonra Cmd-Z'nin ne geri aldığı.
+    Kaydetmek notu bir geri alma adımı olarak uyguluyor. Not alanının kendi
+    yazma adımları da aynı geri alma yığınına giriyor (`note.allowsUndo`).
+- Dışa vermede bellek yetmeyince gösterilen hata (T13, "Bilinen eksikler").
+- Dışa verilen dosyanın atomik yazılması: yazma yarıda kalırsa eski dosya
+  bozulmaz. Kullanıcı 2026-12-07'de bunu veri kaybı saymadı. Dışa verilen
+  dosya haritanın bir kopyası, ve eski dosyanın değişmesine kullanıcı zaten
+  onay vermiş oluyor.

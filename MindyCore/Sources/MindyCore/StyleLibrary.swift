@@ -52,11 +52,6 @@ public struct StyleLibrary: Equatable, Sendable {
         themes.removeAll { $0.id == id }
     }
 
-    /// Themes keep their copy of a deleted palette.
-    public mutating func deletePalette(_ id: PaletteID) {
-        palettes.removeAll { $0.id == id }
-    }
-
     /// For each theme the map uses whose copy here differs from the map's, palette
     /// included, the copy here. A theme that is not here is not a change.
     public func changes(for map: MindMap) -> [Theme] {

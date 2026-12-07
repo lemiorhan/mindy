@@ -223,17 +223,28 @@ struct CanvasTests {
         let leftward = map.addFreeNode(at: CGPoint(x: 0, y: 1200))
         try map.setOwnLayout(.logicLeft, of: leftward)
         map.tab(from: leftward)
-        for id in [right, left, chart, leftward] {
+        let rightward = map.addFreeNode(at: CGPoint(x: 0, y: 1800))
+        let turned = map.tab(from: rightward)
+        try map.setOwnLayout(.logicLeft, of: turned)
+        map.tab(from: turned)
+        let hub = map.addFreeNode(at: CGPoint(x: 0, y: 2400))
+        try map.setOwnLayout(.map(.balanced), of: hub)
+        map.tab(from: hub)
+        map.tab(from: hub)
+        for id in [right, left, chart, leftward, turned, hub] {
             map.setFolded(true, node: id)
         }
         let canvas = canvas(map)
         let box = canvas.boxes
         try #require(box[left]!.midX < box[center]!.midX && box[right]!.midX > box[center]!.midX)
+        try #require(box[turned]!.midX > box[rightward]!.midX)
         #expect(canvas.foldBadges == [
             right: FoldBadge(frame: CGRect(x: box[right]!.maxX + 4, y: box[right]!.midY - 8, width: 16, height: 16), hiddenCount: 3),
             left: FoldBadge(frame: CGRect(x: box[left]!.minX - 4 - 16, y: box[left]!.midY - 8, width: 16, height: 16), hiddenCount: 1),
             chart: FoldBadge(frame: CGRect(x: box[chart]!.midX - 8, y: box[chart]!.maxY + 4, width: 16, height: 16), hiddenCount: 1),
             leftward: FoldBadge(frame: CGRect(x: box[leftward]!.minX - 4 - 16, y: box[leftward]!.midY - 8, width: 16, height: 16), hiddenCount: 1),
+            turned: FoldBadge(frame: CGRect(x: box[turned]!.minX - 4 - 16, y: box[turned]!.midY - 8, width: 16, height: 16), hiddenCount: 1),
+            hub: FoldBadge(frame: CGRect(x: box[hub]!.maxX + 4, y: box[hub]!.midY - 8, width: 16, height: 16), hiddenCount: 2),
         ])
     }
 
@@ -280,6 +291,7 @@ struct CanvasTests {
         let expected = try JSONDecoder().decode([String: Counts].self, from: Data(contentsOf: folder.appending(path: "counts.json")))
         #expect(!expected.isEmpty)
         #expect(expected.values.contains { $0.hidden > 0 })
+        #expect(expected.values.contains { $0.relationships > 0 })
         for (name, counts) in expected {
             let map = try MindMap(xmind: Data(contentsOf: folder.appending(path: name)))
             let hidden = map.hiddenNodes()

@@ -100,7 +100,7 @@ public struct Canvas: Sendable {
     public let sourceArrowheads: [LinkID: Arrowhead]
     /// Only for a folded node that hides at least one node.
     public let foldBadges: [NodeID: FoldBadge]
-    /// Holds every box, center title, curve and fold badge. Null when the map is empty.
+    /// Holds every box, center title, curve and fold badge. Null when nothing is drawn.
     public let bounds: CGRect
     /// Later nodes are drawn over earlier ones.
     let order: [NodeID]
@@ -154,10 +154,6 @@ public struct Canvas: Sendable {
             }
         }
         let foldBadges = Self.foldBadges(map, boxes: boxes, arrangement: arrangement)
-        var bounds = (Array(boxes.values) + Array(centerTitles.values) + foldBadges.values.map(\.frame)).reduce(CGRect.null) { $0.union($1) }
-        for curve in Array(structuralLinks.values) + Array(relationshipLinks.values) {
-            bounds = bounds.union(curve.hull)
-        }
         self.map = map
         self.looks = looks
         self.boxes = boxes
@@ -167,9 +163,53 @@ public struct Canvas: Sendable {
         self.arrowheads = arrowheads
         self.sourceArrowheads = sourceArrowheads
         self.foldBadges = foldBadges
-        self.bounds = bounds
+        bounds = Self.bounds(boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, curves: structuralLinks, relationshipLinks)
         order = boxes.keys.sorted { $0.value < $1.value }
         downward = arrangement.downward
+    }
+
+    /// The selected part: the selected nodes, the nodes their drawn structural links
+    /// reach, and the links, center titles and fold badges drawn among them. A node a
+    /// fold hides has no drawn link, so what is reached through it is left out.
+    public func part(from selection: Set<NodeID>) -> Canvas {
+        var targets: [NodeID: [NodeID]] = [:]
+        for link in map.links where structuralLinks[link.id] != nil {
+            targets[link.source, default: []].append(link.target)
+        }
+        var kept = selection.filter { boxes[$0] != nil }
+        var pending = Array(kept)
+        while let id = pending.popLast() {
+            for target in targets[id] ?? [] where kept.insert(target).inserted {
+                pending.append(target)
+            }
+        }
+        return Canvas(self, keeping: kept)
+    }
+
+    private init(_ canvas: Canvas, keeping nodes: Set<NodeID>) {
+        let links = Set(canvas.map.links.filter { nodes.contains($0.source) && nodes.contains($0.target) }.map(\.id))
+        map = canvas.map
+        looks = canvas.looks
+        boxes = canvas.boxes.filter { nodes.contains($0.key) }
+        centerTitles = canvas.centerTitles.filter { nodes.contains($0.key) }
+        structuralLinks = canvas.structuralLinks.filter { links.contains($0.key) }
+        relationshipLinks = canvas.relationshipLinks.filter { links.contains($0.key) }
+        arrowheads = canvas.arrowheads.filter { links.contains($0.key) }
+        sourceArrowheads = canvas.sourceArrowheads.filter { links.contains($0.key) }
+        foldBadges = canvas.foldBadges.filter { nodes.contains($0.key) }
+        bounds = Self.bounds(boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, curves: structuralLinks, relationshipLinks)
+        order = canvas.order.filter { nodes.contains($0) }
+        downward = canvas.downward
+    }
+
+    private static func bounds(
+        boxes: [NodeID: CGRect], centerTitles: [NodeID: CGRect], foldBadges: [NodeID: FoldBadge], curves: [LinkID: Curve]...
+    ) -> CGRect {
+        var bounds = (Array(boxes.values) + Array(centerTitles.values) + foldBadges.values.map(\.frame)).reduce(CGRect.null) { $0.union($1) }
+        for curve in curves.flatMap(\.values) {
+            bounds = bounds.union(curve.hull)
+        }
+        return bounds
     }
 
     /// The node drawn on top at `point`.
@@ -182,8 +222,8 @@ public struct Canvas: Sendable {
         order.last(where: { foldBadges[$0]?.frame.contains(point) == true })
     }
 
-    /// A node's targets go below it when its layout grows down, to the side it sits on
-    /// from its source, and otherwise the way its own layout grows: right for a map.
+    /// A node's targets go below it when its layout grows down, and otherwise the way
+    /// `layout(of:places:)` grows. A map grows both ways, and its badge goes right.
     private static func foldBadges(_ map: MindMap, boxes: [NodeID: CGRect], arrangement: Arrangement) -> [NodeID: FoldBadge] {
         let folded = map.nodes.values.filter { $0.isFolded && boxes[$0.id] != nil }
         guard !folded.isEmpty else { return [:] }
@@ -204,11 +244,10 @@ public struct Canvas: Sendable {
             guard !under.isEmpty else { continue }
             let box = boxes[node.id]!
             let size = CGSize(width: badgeHeight + CGFloat(String(under.count).count - 1) * badgeDigitWidth, height: badgeHeight)
-            let source = map.structuralSources(of: node.id).lazy.compactMap { boxes[$0] }.first
             let origin: CGPoint
             if arrangement.downward.contains(node.id) {
                 origin = CGPoint(x: box.midX - size.width / 2, y: box.maxY + badgeGap)
-            } else if source.map({ box.midX < $0.midX }) ?? (map.layout(of: node.id, places: arrangement.places).growth == .left) {
+            } else if map.layout(of: node.id, places: arrangement.places).growth == .left {
                 origin = CGPoint(x: box.minX - badgeGap - size.width, y: box.midY - size.height / 2)
             } else {
                 origin = CGPoint(x: box.maxX + badgeGap, y: box.midY - size.height / 2)

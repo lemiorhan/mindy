@@ -31,6 +31,8 @@ enum MainMenu {
         menu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         menu.addItem(withTitle: "Save", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
         menu.addItem(withTitle: "Save As…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "S")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Export…", action: #selector(MindMapDocument.export(_:)), keyEquivalent: "")
         return menu
     }
 

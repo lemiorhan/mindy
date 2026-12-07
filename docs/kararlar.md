@@ -202,6 +202,12 @@ anlamlarıyla kullanılıyor.
 - Yukarıdaki listede olmayan her şey atlanacak. Örnekleri: numaralandırma,
   tablo yerleşimi, lejant ve içi boş XMind eklentileri. İçe aktarma bitince
   neyin aktarılmadığı raporlanacak.
+- Bir ucu node olarak aktarılmayan ok da atlanır ve raporlanır. O uç bir
+  summary ya da callout olabilir, ya da dosyada hiç olmayabilir. Bir node'dan
+  kendisine giden ok da atlanır ve raporlanır, çünkü Mindy'de böyle bir link
+  yok. İki durumda da dosya yine açılır. Bu, ADR 0001'in "İçe aktarmanın
+  taşımadığı her şey atlanır" kuralının sonucu. Önceden böyle bir dosya hiç açılmıyordu
+  (2026-12-07).
 
 ## İlk sürümdeki ek özellikler
 
@@ -218,7 +224,26 @@ anlamlarıyla kullanılıyor.
   - Listede bir satıra tıklamak node'u seçer ve zoom'u değiştirmeden
     ekranın ortasına getirir. Arama alanında Return ilk satır için aynısını
     yapar.
-- PNG/PDF dışa verme: haritanın tamamı ya da seçili bir kısmı
+- PNG/PDF dışa verme: haritanın tamamı ya da seçili kısmı. Ayrıntıları
+  (2026-12-06):
+  - File > Export… bir kayıt penceresi açar. Pencerede format seçimi (PNG ya
+    da PDF) ve "Only the selection" kutusu var. Format PNG ile, kutu
+    işaretsiz gelir. Seçim yoksa kutu kapalı. Haritada hiç node yoksa
+    Export… kapalı.
+  - Seçili kısım: seçili node'lar ve onların yapı link'leriyle ulaşılan,
+    ekranda görünen node'lar. Katlamanın gizlediği bir node'un ötesine
+    geçilmez. İki ucu da bu kısımda olan link'ler çizilir.
+  - Dışa verilen resim tuvalde görüneni çizer. Seçim çizilmez. Arka plan
+    haritanın arka planı.
+  - PNG bir noktayı 2 pikselle çizer. Uzun kenarı 16384 pikseli geçecekse
+    resim o kenar 16384 olacak kadar küçültülür. PNG'nin DPI değeri 72 ×
+    bu ölçek, yani 2 pikselde 144. DPI'ı okuyan bir program resmi tuvaldeki
+    boyutunda gösterir. PDF küçültülmediyse bu, PDF'in boyutu (2026-12-07).
+  - PDF'te yazı metin olarak kalır, aranabilir ve kopyalanabilir. Uzun
+    kenarı 14400 noktayı geçen sayfa o kenar 14400 olacak kadar küçültülür.
+    Acrobat'ın sayfa sınırı bu: 200 inç. Daha uzun bir sayfayı Acrobat'ın
+    nasıl gösterdiği denenmedi. PDF vektör olduğu için küçültmek bir şey
+    kaybettirmiyor. Bu sınırı kullanıcı seçmedi, teknik bir sınır.
 - Kenar çubuğunda, başlıklarıyla birlikte merkez node listesi. Her merkez
   node merkez başlığıyla, yoksa kendi başlığıyla görünür. Sıra, node'ların
   oluşturulma sırası. XMind'dan gelen haritada bu, sayfaların sırası

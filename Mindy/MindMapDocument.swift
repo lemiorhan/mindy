@@ -12,6 +12,7 @@ final class MindMapDocument: NSDocument {
     private weak var canvasView: CanvasView?
     private weak var sidebar: SidebarViewController?
     private weak var sidebarItem: NSSplitViewItem?
+    private weak var inspector: InspectorViewController?
 
     /// Every undo step keeps a whole copy of the map (`docs/plan.md`, T8).
     override init() {
@@ -68,6 +69,7 @@ final class MindMapDocument: NSDocument {
         self.sidebar = sidebar
         self.sidebarItem = sidebarItem
         let inspector = InspectorViewController()
+        self.inspector = inspector
         let split = NSSplitViewController()
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(NSSplitViewItem(viewController: canvasController))
@@ -94,6 +96,33 @@ final class MindMapDocument: NSDocument {
         canvasView?.endEditing()
         sidebarItem?.isCollapsed = false
         sidebar?.focusSearch()
+    }
+
+    @objc func export(_ sender: Any?) {
+        guard let window = windowControllers.first?.window, let canvasView else { return }
+        let (canvas, selection, _) = canvasView.inspected
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = displayName
+        if let folder = (fileURL ?? importedFrom)?.deletingLastPathComponent() {
+            panel.directoryURL = folder
+        }
+        let options = ExportOptions(panel: panel, hasSelection: !selection.isEmpty)
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            let drawn = options.selectionOnly ? canvas.part(from: selection) : canvas
+            do {
+                try options.format.data(of: CanvasExport(canvas: drawn)!).write(to: url, options: .atomic)
+            } catch {
+                self?.presentError(error, modalFor: window, delegate: nil, didPresent: nil, contextInfo: nil)
+            }
+        }
+    }
+
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(export(_:)) {
+            return canvasView.flatMap { CanvasExport(canvas: $0.inspected.canvas) } != nil
+        }
+        return super.validateUserInterfaceItem(item)
     }
 
     /// A window shows one sheet at a time, so the next one waits for this one to close.
@@ -168,6 +197,14 @@ final class MindMapDocument: NSDocument {
 
     override func data(ofType typeName: String) throws -> Data {
         try map.mindyData()
+    }
+
+    override func save(
+        to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
+        completionHandler: @escaping ((any Error)?) -> Void
+    ) {
+        inspector?.commitTyping()
+        super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
     }
 
     override func prepareSavePanel(_ savePanel: NSSavePanel) -> Bool {

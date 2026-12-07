@@ -334,9 +334,24 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
 
     func textDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextView === note else { return }
+        noteEntered()
+    }
+
+    private func noteEntered() {
         let text = note.string
         commitToSelectedNode("Note", field: "note") { map, node in
             map.setNote(text, of: node)
+        }
+    }
+
+    /// The note and the web address are applied when they lose the keyboard, which
+    /// saving does not wait for.
+    func commitTyping() {
+        if webAddress.currentEditor() != nil {
+            webAddressEntered(webAddress)
+        }
+        if note.window?.firstResponder === note {
+            noteEntered()
         }
     }
 

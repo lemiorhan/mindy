@@ -3,7 +3,8 @@ import MindyCore
 
 /// The app's style library. It is read from Application Support, or from the file the
 /// `MindyLibrary` argument names, which UI tests pass. A missing file is the default
-/// library, and nothing is written until the library changes.
+/// library, and nothing is written until the library changes. A file that is there but
+/// cannot be read is the user's all the same, and is never written over.
 @MainActor
 final class Library {
     static let shared = Library()
@@ -18,13 +19,14 @@ final class Library {
         url = UserDefaults.standard.string(forKey: "MindyLibrary").map { URL(filePath: $0) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "Mindy/Library.json")
-        if let url, let data = try? Data(contentsOf: url) {
+        if let url {
             do {
-                styles = try StyleLibrary(json: data)
+                styles = try StyleLibrary(json: Data(contentsOf: url))
+            } catch CocoaError.fileReadNoSuchFile {
             } catch {
                 self.url = nil
                 let alert = NSAlert()
-                alert.messageText = error.message
+                alert.messageText = (error as? StyleLibraryReadError)?.message ?? error.localizedDescription
                 alert.informativeText = "Mindy uses its own theme until the library is fixed, and won't save changes to it."
                 DispatchQueue.main.async { alert.runModal() }
             }
@@ -41,8 +43,17 @@ final class Library {
         guard changed != styles else { return }
         styles = changed
         if let url {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? styles.json().write(to: url, options: .atomic)
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try styles.json().write(to: url, options: .atomic)
+            } catch {
+                self.url = nil
+                let alert = NSAlert()
+                alert.messageText = "Mindy couldn't save the library."
+                alert.informativeText = error.localizedDescription
+                    + " Changes to the library won't be saved until Mindy is opened again."
+                DispatchQueue.main.async { alert.runModal() }
+            }
         }
         showPalettes()
         NotificationCenter.default.post(name: Self.didChange, object: self)
@@ -54,10 +65,6 @@ final class Library {
         isShowingPalettes = true
         defer { isShowingPalettes = false }
         let panel = NSColorPanel.shared
-        for (id, list) in colorLists where !styles.palettes.contains(where: { $0.id == id }) {
-            panel.detachColorList(list)
-            colorLists[id] = nil
-        }
         for palette in styles.palettes {
             let list = colorLists[palette.id] ?? NSColorList(name: palette.name)
             for key in list.allKeys {

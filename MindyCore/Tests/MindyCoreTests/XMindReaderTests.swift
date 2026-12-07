@@ -65,6 +65,9 @@ private let twoSheets = """
 
 /// What tools/xmind_count.py counts in a file. An image or a marker the reader leaves
 /// out counts when the import report names it, so nothing goes missing without a trace.
+/// A skipped relationship does not count: the archive has none whose end is a summary or
+/// a callout, so a relationship the reader skips there is a reader defect. A file that
+/// has one fails here by design, and its relationships need counting apart.
 struct Counts: Decodable, Equatable, CustomStringConvertible {
     let nodes: Int
     let relationships: Int
@@ -275,20 +278,33 @@ struct XMindReaderTests {
         #expect(reason.contains("position"))
     }
 
-    @Test func aRelationshipToATopicThatIsNotInTheSheetIsRejected() throws {
+    /// One ends on a summary, which Mindy makes no node of, and one on a topic the file does not have.
+    @Test func aRelationshipToATopicThatIsNotImportedIsSkippedAndReported() throws {
         let content = """
-            [{"id": "s", "title": "S", "rootTopic": {"id": "r", "title": "Root"},
-              "relationships": [{"id": "x", "end1Id": "r", "end2Id": "gone"}]}]
+            [{"id": "s", "title": "S",
+              "rootTopic": {"id": "r", "title": "Root", "children": {
+                "attached": [{"id": "a", "title": "A"}],
+                "summary": [{"id": "sum", "title": "Summary"}]}},
+              "relationships": [
+                {"id": "x", "end1Id": "a", "end2Id": "sum"},
+                {"id": "y", "end1Id": "r", "end2Id": "gone"},
+                {"id": "z", "end1Id": "r", "end2Id": "a"}]}]
             """
-        #expect(throws: XMindReadError.relationshipEndMissing) { try MindMap(xmind: xmind(content: content)) }
+        let result = try XMindImport(data: xmind(content: content))
+
+        #expect(result.map.links.count { !$0.isStructural } == 1)
+        #expect(result.skipped["Relationships to nodes that aren't imported"] == 2)
     }
 
-    @Test func aRelationshipFromATopicToItselfIsRejected() throws {
+    @Test func aRelationshipFromATopicToItselfIsSkippedAndReported() throws {
         let content = """
             [{"id": "s", "title": "S", "rootTopic": {"id": "r", "title": "Root"},
               "relationships": [{"id": "x", "end1Id": "r", "end2Id": "r"}]}]
             """
-        #expect(throws: XMindReadError.relationshipToItself) { try MindMap(xmind: xmind(content: content)) }
+        let result = try XMindImport(data: xmind(content: content))
+
+        #expect(result.map.links.isEmpty)
+        #expect(result.skipped["Relationships from a node to itself"] == 1)
     }
 
     /// The four relationships run from the root to A, B, C and D. Their control points
