@@ -8,6 +8,19 @@ anlamlarıyla kullanılıyor.
 
 - Uygulamayı tek bir kişi, tek bir Mac'te kullanacak. App Store dağıtımı,
   sandbox ve notarization yok.
+- 2026-12-07'de ilk madde değişti: Mindy açık kaynak olacak, ve Homebrew ile
+  kurulacak.
+  - Lisans MIT.
+  - Kurulum bir Homebrew cask'ıyla:
+    `brew install --cask lemiorhan/mindy/mindy`. Cask, `lemiorhan/homebrew-mindy`
+    adlı ayrı bir repo'da duruyor. Kullanıcının öteki tap'leri de proje başına
+    ayrı repo. Her sürümün zip'lenmiş app'i bir GitHub Release'te.
+  - Cask her sürümün numarasını ve zip'in checksum'ını taşıyor. Yeni sürümde
+    tap repo'suna bir commit gidiyor, ve `brew upgrade` yeni sürümü görüyor.
+  - App Store, sandbox ve notarization yine yok. App notarize edilmediği
+    için cask, kurulumdan sonra macOS'un karantina işaretini kaldırıyor.
+  - Repo'nun kökündeki dosyalar (README, CONTRIBUTING ve ötekiler)
+    İngilizce. `docs/` ve `GLOSSARY.md` Türkçe kalıyor.
 - Uygulama macOS 27 ve üstünde çalışacak.
 - Uygulamanın adı Mindy.
 - Uygulamanın arayüzü (menüler, paneller, mesajlar) İngilizce olacak.
@@ -262,3 +275,16 @@ anlamlarıyla kullanılıyor.
   rengi. Mini haritaya tıklamak ya da üstünde sürüklemek tuvalin o yerini
   ekranın ortasına getirir.
 - View > Show Sidebar (⌃⌘S) kenar çubuğunu açıp kapar (2026-12-04).
+- Araç çubuğu (2026-12-07):
+  - Butonları: seçili node'dan yeni node (Tab'ın yaptığı), kardeş node
+    (Enter'ın yaptığı), Draw Link, Marker menüsü, Insert Image, zoom ve
+    Export.
+  - Solda kenar çubuğunu, sağda özellik panelini açıp kapayan iki macOS
+    butonu var. Panellerle birlikte hareket ederler.
+  - Araç çubuğu özelleştirilebilir. Sağ tıkla "Customize Toolbar…" açılır.
+    Butonlar eklenip çıkarılabilir, sıraları değişebilir, ve bu kaydedilir.
+  - Layout ve Balanced Map araç çubuğunda yok, Map menüsünde kalıyor.
+- Zoom (2026-12-07): View menüsünde Zoom In (⌘+), Zoom Out (⌘−), Actual
+  Size (⌘0) ve Zoom to Fit var. Araç çubuğunda bir zoom butonu var.
+  Trackpad'le zoom da sürüyor. Zoom sınırına gelince o yöndeki komut
+  kapanır, menüde de araç çubuğunda da (2026-12-08).

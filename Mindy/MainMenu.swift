@@ -74,6 +74,11 @@ enum MainMenu {
             .keyEquivalentModifierMask = [.command, .control]
         menu.addItem(withTitle: "Show Inspector", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i")
             .keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Zoom In", action: #selector(MindMapDocument.zoomIn(_:)), keyEquivalent: "+")
+        menu.addItem(withTitle: "Zoom Out", action: #selector(MindMapDocument.zoomOut(_:)), keyEquivalent: "-")
+        menu.addItem(withTitle: "Actual Size", action: #selector(MindMapDocument.zoomToActualSize(_:)), keyEquivalent: "0")
+        menu.addItem(withTitle: "Zoom to Fit", action: #selector(MindMapDocument.zoomToFit(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -101,12 +106,13 @@ enum MainMenu {
     }
 
     /// A submenu for each family. An item's tag is its marker's index in `Marker.all`.
-    private static func markerMenu() -> NSMenu {
+    static func markerMenu(target: AnyObject? = nil) -> NSMenu {
         let menu = NSMenu(title: "Marker")
         for family in Marker.Family.allCases {
             let markers = NSMenu(title: family.rawValue.capitalized)
             for (index, marker) in Marker.all.enumerated() where marker.family == family {
                 let item = markers.addItem(withTitle: title(of: marker), action: #selector(CanvasView.chooseMarker(_:)), keyEquivalent: "")
+                item.target = target
                 item.tag = index
                 item.image = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { rect in
                     Glyphs.draw(marker, in: rect, context: NSGraphicsContext.current!.cgContext)

@@ -22,23 +22,24 @@ xcodegen generate
   `swift test --package-path MindyCore`
   Tek bir test için sona `--filter <TestAdı>` eklenir.
 - Arşivin tamamında koşan testler sadece `MINDY_XMIND_ARCHIVE` verilince
-  koşar, verilmezse atlanır:
+  koşar, verilmezse atlanır. Aşağıdaki `<arşiv>`, arşiv klasörünün yolu
+  ("XMind arşivi"):
   - XMind okuyucusunun kontrat testi:
-    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter XMindArchiveContractTests`
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter XMindArchiveContractTests`
   - Yerleşimin 16 ms kabul testi. Süreyi `swift test`'in varsayılanı olan
     debug build'de ölçer:
-    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter LayoutAcceptanceTests`
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter LayoutAcceptanceTests`
     Kabul için tek başına koş. Arşivle bütün suite koşunca öteki arşiv
     testleri de aynı anda koşuyor. 2026-12-03'te öyle koşulan 8 koşunun
     birinde bu test 16 ms'yi geçti.
   - Her haritanın .mindy olarak yazılıp aynen geri okunduğu test:
-    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter MindyArchiveRoundTripTests`
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter MindyArchiveRoundTripTests`
   - Undo'nun maliyetini en büyük haritada ölçüp yazdıran test. Sonuçları
     `docs/plan.md`, T8'de:
-    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter UndoCostTests`
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter UndoCostTests`
   - En büyük haritayı PNG ve PDF olarak dışa verip süresini yazdıran test.
     Sonuçları `docs/plan.md`, T13'te:
-    `MINDY_XMIND_ARCHIVE=/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/ swift test --package-path MindyCore --filter ExportCostTests`
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter ExportCostTests`
 - `tools/` altındaki Python script'lerinin testleri:
   `python3 -I -m unittest discover -s tools`
 - Bir fixture'ı yeniden üretmek iki adım. Önce orijinal anonimleştirilir:
@@ -194,8 +195,8 @@ yazıldıkları task'ta bu adı alır.
 
 ## XMind arşivi
 
-- Arşiv repo'nun dışında, Dropbox'ta duruyor:
-  `/Users/lemiorhan/Dropbox/04-Lemi/Production/MindMaps/`
+- Arşiv repo'nun dışında, Dropbox'ta duruyor. Yolu repo'ya yazılmaz:
+  Claude'un bu proje için tuttuğu hafızada, `xmind-archive-path` notunda.
 - Dosyalar online-only olabilir. Bu yüzden ilk okuma, her dosyayı indirdiği
   için dakikalar sürebilir. Arşivi okuyan ilk tarama 10 dakikayı geçmişti.
   Dosyalar indikten sonra bütün arşivi okuyan taramalar birkaç saniyede

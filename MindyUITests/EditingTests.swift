@@ -34,8 +34,7 @@ final class EditingTests: XCTestCase {
 
     @MainActor
     private func launch(_ app: XCUIApplication, opening file: URL) -> XCUIElement {
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", FileManager.default.temporaryDirectory.appending(path: "no-library.json").path, file.path]
-        app.launch()
+        app.launch(library: FileManager.default.temporaryDirectory.appending(path: "no-library.json"), opening: [file])
         let canvas = app.descendants(matching: .any).matching(identifier: "canvas").firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
         return canvas

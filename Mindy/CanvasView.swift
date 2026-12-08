@@ -4,7 +4,7 @@ import MindyCore
 /// Exposes every visible node as an accessibility element, because the canvas's nodes
 /// are layers, not views, and accessibility finds only views. The e2e tests find nodes
 /// through these elements.
-final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
+final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSToolbarItemValidation {
     private static let margin: CGFloat = 100
     /// How far from a link, on screen, a click still selects it.
     private static let linkReach: CGFloat = 4
@@ -135,12 +135,18 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
         NotificationCenter.default.post(name: Self.inspectedDidChange, object: self)
     }
 
+    /// Grows the view to cover `rect`, given in the view's coordinates, so the clip view can
+    /// scroll there. The view may move its contents to do so; `mapRect` says where they are.
+    func cover(_ rect: CGRect) {
+        fitFrame(covering: rect.offsetBy(dx: origin.x, dy: origin.y))
+    }
+
     /// Covers the map and everything on screen, so a click anywhere on screen lands on
     /// the canvas. When the covered area grows to the left or top, everything moves
     /// in the view, and the view scrolls by as much, so nothing moves on screen.
-    private func fitFrame() {
+    private func fitFrame(covering extra: CGRect = .null) {
         let clip = enclosingScrollView?.contentView
-        var covered = Self.mapArea(of: canvas)
+        var covered = Self.mapArea(of: canvas).union(extra)
         if let clip {
             covered = covered.union(clip.bounds.offsetBy(dx: origin.x, dy: origin.y)).integral
         }
@@ -767,6 +773,31 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation {
     override func insertNewline(_ sender: Any?) {
         guard let id = onlySelected else { return NSSound.beep() }
         addSibling(of: id)
+    }
+
+    /// Tab, for a toolbar button. A button leaves the keyboard where it was, so a note
+    /// still being typed is first applied to its own node, before the selection moves.
+    @objc func addNode(_ sender: Any?) {
+        window?.makeFirstResponder(self)
+        insertTab(sender)
+    }
+
+    /// Return, for a toolbar button, as `addNode(_:)` is Tab.
+    @objc func addSiblingNode(_ sender: Any?) {
+        window?.makeFirstResponder(self)
+        insertNewline(sender)
+    }
+
+    /// Draw Link, for a toolbar button. A note still being typed is applied before drawing
+    /// starts: applying it shows the map again, and that ends a link being drawn.
+    @objc func drawLinkFromToolbar(_ sender: Any?) {
+        window?.makeFirstResponder(self)
+        startDrawingLink(sender)
+    }
+
+    /// Every toolbar button aimed at the canvas acts on the one selected node.
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        onlySelected != nil
     }
 
     override func deleteBackward(_ sender: Any?) {

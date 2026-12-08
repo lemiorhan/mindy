@@ -13,6 +13,7 @@ final class MindMapDocument: NSDocument {
     private weak var sidebar: SidebarViewController?
     private weak var sidebarItem: NSSplitViewItem?
     private weak var inspector: InspectorViewController?
+    private var toolbar: WindowToolbar?
 
     /// Every undo step keeps a whole copy of the map (`docs/plan.md`, T8).
     override init() {
@@ -47,7 +48,7 @@ final class MindMapDocument: NSDocument {
         let size = NSSize(width: 1024 + SidebarViewController.width, height: 720)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -61,8 +62,21 @@ final class MindMapDocument: NSDocument {
         let canvasView = CanvasView(map: map, document: self)
         self.canvasView = canvasView
         scrollView.documentView = canvasView
+        // The canvas reaches under the toolbar, and the clip view's bounds would take in the
+        // hidden strip. Fitting, the minimap and centering a node take those bounds to be the
+        // visible canvas. Pinned to the safe area, the scroll view starts below the toolbar;
+        // the plain view around it is what it is pinned to.
+        let canvasArea = NSView()
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+        canvasArea.addSubview(scrollView)
+        NSLayoutConstraint.activate([
+            scrollView.topAnchor.constraint(equalTo: canvasArea.safeAreaLayoutGuide.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: canvasArea.bottomAnchor),
+            scrollView.leadingAnchor.constraint(equalTo: canvasArea.leadingAnchor),
+            scrollView.trailingAnchor.constraint(equalTo: canvasArea.trailingAnchor),
+        ])
         let canvasController = NSViewController()
-        canvasController.view = scrollView
+        canvasController.view = canvasArea
         let sidebar = SidebarViewController()
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = SidebarViewController.width
@@ -77,6 +91,10 @@ final class MindMapDocument: NSDocument {
         inspectorItem.minimumThickness = InspectorViewController.width
         split.addSplitViewItem(inspectorItem)
         window.contentViewController = split
+        let toolbar = WindowToolbar(canvasView: canvasView)
+        self.toolbar = toolbar
+        window.toolbar = toolbar.toolbar
+        window.toolbarStyle = .unified
         window.setContentSize(size)
         window.initialFirstResponder = canvasView
         sidebar.canvasView = canvasView
@@ -118,11 +136,42 @@ final class MindMapDocument: NSDocument {
         }
     }
 
+    static let zoomStep: CGFloat = 1.25
+
+    @objc func zoomIn(_ sender: Any?) {
+        zoom(to: (canvasView?.enclosingScrollView?.magnification ?? 1) * Self.zoomStep)
+    }
+
+    @objc func zoomOut(_ sender: Any?) {
+        zoom(to: (canvasView?.enclosingScrollView?.magnification ?? 1) / Self.zoomStep)
+    }
+
+    @objc func zoomToActualSize(_ sender: Any?) {
+        zoom(to: 1)
+    }
+
+    @objc func zoomToFit(_ sender: Any?) {
+        guard let canvasView, let scrollView = canvasView.enclosingScrollView else { return }
+        fit(canvasView, in: scrollView)
+    }
+
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
-        if item.action == #selector(export(_:)) {
+        switch item.action {
+        case #selector(export(_:)):
             return canvasView.flatMap { CanvasExport(canvas: $0.inspected.canvas) } != nil
+        case #selector(zoomIn(_:)):
+            return canvasView?.enclosingScrollView?.canZoomIn ?? false
+        case #selector(zoomOut(_:)):
+            return canvasView?.enclosingScrollView?.canZoomOut ?? false
+        default:
+            return super.validateUserInterfaceItem(item)
         }
-        return super.validateUserInterfaceItem(item)
+    }
+
+    private func zoom(to magnification: CGFloat) {
+        guard let scrollView = canvasView?.enclosingScrollView else { return }
+        let visible = scrollView.contentView.bounds
+        scrollView.setMagnification(magnification, centeredAt: NSPoint(x: visible.midX, y: visible.midY))
     }
 
     /// A window shows one sheet at a time, so the next one waits for this one to close.
@@ -160,17 +209,23 @@ final class MindMapDocument: NSDocument {
         }
     }
 
-    /// Shows the whole map, but never larger than its real size.
+    /// Shows the whole map in the middle of the canvas, but never larger than its real size.
+    /// The canvas view covers only the map and what was on screen when it last grew, and a
+    /// clip view cannot scroll past its document, so the view first grows to cover the middle.
     private func fit(_ canvasView: CanvasView, in scrollView: NSScrollView) {
         let map = canvasView.mapRect.insetBy(dx: -40, dy: -40)
         let visible = scrollView.contentSize
         scrollView.magnification = min(1, visible.width / map.width, visible.height / map.height)
         let clip = scrollView.contentView
-        let centered = CGRect(
-            x: map.midX - clip.bounds.width / 2, y: map.midY - clip.bounds.height / 2,
-            width: clip.bounds.width, height: clip.bounds.height
-        )
-        clip.scroll(to: clip.constrainBoundsRect(centered).origin)
+        func centered() -> CGRect {
+            let map = canvasView.mapRect
+            return CGRect(
+                x: map.midX - clip.bounds.width / 2, y: map.midY - clip.bounds.height / 2,
+                width: clip.bounds.width, height: clip.bounds.height
+            )
+        }
+        canvasView.cover(centered())
+        clip.scroll(to: clip.constrainBoundsRect(centered()).origin)
         scrollView.reflectScrolledClipView(clip)
     }
 
@@ -213,4 +268,11 @@ final class MindMapDocument: NSDocument {
         }
         return super.prepareSavePanel(savePanel)
     }
+}
+
+/// Read from the scroll view rather than kept beside it, since a pinch zooms without going
+/// through the zoom commands.
+extension NSScrollView {
+    var canZoomIn: Bool { magnification < maxMagnification }
+    var canZoomOut: Bool { magnification > minMagnification }
 }

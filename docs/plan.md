@@ -1027,6 +1027,221 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
 - `NodeFaceTests`'te kutu şekillerinin, kenarlığın, katlama rozetinin ve web
   adresi ikonunun pikselleri.
 
+### T14. Araç çubuğu ve zoom
+
+- **Arayüz:** Pencerenin araç çubuğu, ve View menüsünde zoom komutları.
+- `EVAL test=e2e: araç çubuğundan eklenen node'lar ve link kaydedilen dosyada,
+  ve zoom komutları tuvaldeki bir node'un ekrandaki boyunu elle yazılmış
+  oranla değiştiriyor`
+
+#### Plan (2026-12-07)
+
+- Kararlar `docs/kararlar.md`'de, "İlk sürümdeki ek özellikler" altında.
+- İlk adım bir deneme: sadece iki panel butonu olan bir araç çubuğu. Bütün
+  UI suite onunla koşar, ve Mindy penceresinin ekran görüntüsüne bakılır.
+  Her UI testi bu pencereyi açıyor, ve aşağıdaki "doğrulanmadı" maddelerinin
+  çoğu ancak çalıştırınca görülüyor.
+- Araç çubuğunun delegate'i `Mindy/WindowToolbar.swift`'te. `NSToolbar`
+  butonları kimliklerine göre bir delegate'ten ister. Buton listesi
+  `MindMapDocument`'ı büyütmesin diye ayrı dosyada.
+- `CanvasView`'a Tab'ın ve Enter'ın yaptığını yapan iki action eklenir.
+  Başlık yazılırken de çalışırlar. `insertTab:` ve `insertNewline:`
+  kullanılmaz: odak özellik panelindeyken bunlar panelin yazı alanlarına
+  gider.
+- Node'la ilgili butonların target'ı tuvalin kendisi. Böylece odak özellik
+  panelindeyken de çalışırlar. Menü ve araç çubuğu aynı geçerlilik
+  kurallarını kullanır.
+- Marker butonu, Map > Marker'ı kuran kodun ürettiği ayrı bir menüyü
+  gösterir.
+- Zoom komutları `MindMapDocument`'ta. Böylece odak nerede olursa olsun
+  çalışırlar. Zoom to Fit, açılıştaki yerleştirmenin fonksiyonunu çağırır.
+- Map menüsüne node ekleme komutu eklenmez. Bu istenmedi, ve Tab ile Enter
+  zaten var.
+- Kaydedilen araç çubuğu düzeni UI testlerini etkilemesin. Testler bunu bir
+  launch argümanıyla kapatır. Hangi yolla kapatılacağı denemeden sonra
+  seçilir.
+
+#### Denemenin sonucu (2026-12-07)
+
+- Panel butonları ancak pencerede `.fullSizeContentView` varken panellerin
+  üstünde duruyor. Yoksa başlık bir satırda, butonlar altında ikinci bir
+  satırda duruyor, ve kenar çubuğu butonu tuvalin üstüne düşüyor. Mindy
+  penceresinin ekran görüntüsüyle bakıldı.
+- `.fullSizeContentView` ile tuval araç çubuğunun altına da uzanıyordu.
+  Açılıştaki yerleştirme, mini harita ve bir node'u ortaya getirmek, clip
+  view'ın sınırlarını görünen alan sayıyor. Tuvalin scroll view'ı artık düz
+  bir view'ın içinde, ve o view'ın safe area'sına bağlı. Böylece araç
+  çubuğunun altında başlıyor. Bu kodun hiçbiri değişmedi.
+- Denemede harita görünen alanın ortasında değil, aşağıda açılıyordu, ve bu
+  araç çubuğuna bağlanmıştı. Safe area bağı bunu düzeltmedi
+  ("Çalıştırınca görülenler", küçük harita maddesi).
+
+#### Çalıştırınca görülenler (2026-12-07)
+
+- Bütün UI testleri app'i `MindyUITests/Launch.swift`'teki tek bir
+  yardımcıyla açar. Araç çubuğu orada `-MindyToolbar MindyUITests` adını
+  alır. Kaydetmeyi de `-MindyToolbarDoesNotSave YES` ile kapatır. Display
+  mode testi kaydetmeyi kapatmaz. Böylece kullanıcının açılışıyla aynı kod
+  yolundan geçer, sadece araç çubuğunun adı farklı: "MindyUITestsSaved".
+  Bu adla bir kaydı app'in ayarlarında bırakır. Kullanıcının araç çubuğu
+  "Mindy" adıyla kaydediliyor.
+- Kaydetme önce tersine kuruluydu: sadece adı verilmeyen araç çubuğu ve
+  `-MindyToolbarSaves YES` alan test kaydediyordu. Kullanıcının geçtiği
+  "ad verilmedi" yolu hiçbir testte çalışmıyordu (ikinci review).
+- İlk review'a kadar sadece `ToolbarTests` bu adı veriyordu. 2026-12-07
+  20:09'daki bütün UI suite koşusunda öteki sekiz test dosyası app'i "Mindy"
+  adıyla ve kaydetme açıkken açtı. App'in ayarlarında bir "NSToolbar
+  Configuration Mindy" kaydı vardı. İçinde sadece görünüm ayarları vardı
+  (Icon Only), buton listesi yoktu. Kullanıcının kararıyla 2026-12-08'de
+  silindi. Ama bu kayıt bir test kalıntısı değil: Homebrew'la kurulan Mindy
+  adsız açılınca aynı içerikle yeniden yazdı. Yani Mindy her normal
+  açılışta bu kaydı yazıyor.
+- İlk koşuda iki test Export butonunu bulamadı. Sebebi şu: o koşuda display
+  mode verilmemişti, ve butonlar etiketleriyle çiziliyordu. Pencerenin
+  açılış eninde Export sığmıyor ve taşma menüsüne (») düşüyor. Bunu iki
+  şey gösterdi. İlk denemenin yazdırdığı araç çubuğunda Export yoktu, onun
+  yerine "more toolbar items" vardı. "Icon and Text" seçilen bir koşuda da
+  Export görünmüyordu. Icon Only'de Export sığıyor. Kullanıcı "Icon and
+  Text"i seçerse, açılış eninde Export'a taşma menüsünden ulaşılır.
+- XCUITest butonları etiketleriyle buluyor: "Add Node", "Add Sibling",
+  "Draw Link", "Insert Image", "Export". Panel butonlarının adı "Sidebar"
+  ve "Inspector". Marker bir menü butonu. Zoom grubunun iki butonu "Zoom
+  Out" ve "Zoom In".
+- Tuval `NSToolbarItemValidation`'ı açıkça üstlenmeden
+  `validateToolbarItem` hiç çağrılmadı, ve butonlar seçim yokken de açıktı.
+- "Flag" menüsü hem menü çubuğunda hem araç çubuğunun Marker menüsünde
+  var. Test, Marker menüsünü araç çubuğundaki butonun altında arar.
+- Başlık yazılırken basılan bir buton için ayrıca bir şey gerekmiyor. Yeni
+  node'un başlığını yazmaya başlamak, önceki yazmayı zaten bitiriyor.
+- Not yazılırken araç çubuğundaki Draw Link'e basılınca link çizilmiyordu.
+  Notu node'a yazmak haritayı yeniden gösteriyor, ve `CanvasView.show(_:)`
+  süren link çizmeyi bitiriyor. Draw Link butonu artık önce notu yazıyor,
+  sonra çizmeye başlıyor. Hatayı
+  `testWhileANoteIsBeingTypedTheNodeButtonsActOnTheCanvas` buldu.
+- Scroll view safe area'ya değil de kabın üst kenarına bağlanınca, kap hiç
+  yokmuş gibi davrandı. Zoom to Fit tuvalden çok uzun bir haritanın en üst
+  node'unu araç çubuğunun arkasına koydu. Ölçümde araç çubuğu y=436'da
+  bitiyordu. Node 391'deydi, safe area bağıyla 442'de.
+- Küçük bir harita görünen alanın ortasında açılmıyordu. 2026-12-07'de iki
+  node'lu bir harita ortadan 139 nokta aşağıda ve 61 nokta sağda açıldı.
+  2026-12-08'de app'in içinden ölçüldü:
+  - Açılıştaki Fit çalışırken clip zaten son boyundaydı: 684×668. Yani
+    sorun pencerenin düzeninin zamanlaması değildi.
+  - Belge (`CanvasView`) 912×668'di. Fit clip'i belgede (289, 139)'a
+    götürmek istedi. Belge buna yer bırakmadığı için clip (228, 0)'da kaldı.
+  - Zoom to Fit de aynı sebeple ortalayamadı. O anda belge clip kadardı.
+  - Belge sadece haritayı ve son büyüdüğü anda ekranda olanı kapsıyor
+    (`CanvasView.fitFrame()`). Fit artık önce belgeyi ortalayacağı alanı
+    kapsayacak kadar büyütüyor (`CanvasView.cover(_:)`).
+  - T14'ten önce kaymanın ne kadar olduğu ölçülmedi.
+- Açılıştaki yerleştirme ile Zoom to Fit aynı uzun haritada birkaç nokta
+  farklıydı. Açılışta node'lar yaklaşık %3 büyük çizildi, ve en üst node
+  araç çubuğunun 1,7 nokta arkasındaydı. Sebebi kaydırma çubuklarının
+  stiliydi. Açılışta stil overlay'di ve içerik 684×668'di. Zoom to Fit'te
+  stil legacy'ydi, ve içerik 667×651'e inmişti. Bu Mac'in ayarı "fareye ya
+  da trackpad'e göre". Mac boştayken okunan stil overlay. Stilin test
+  sırasında neden değiştiği doğrulanmadı. XCUITest'in fare olayları
+  olabilir. UI testleri artık app'i `-AppleShowScrollBars Always` ile
+  açıyor, böylece stil test ortasında değişmiyor.
+- Zoom grubunun aksiyonu gruptayken AppKit grubu tek parça olarak
+  doğruluyordu (validation): "Zoom". Bir butonu kapatmanın yolu yoktu.
+  Aksiyonlar artık iki butonda: Zoom Out `zoomOut(_:)`, Zoom In
+  `zoomIn(_:)`. AppKit o zaman ikisini ayrı ayrı doğruluyor, menüdeki
+  komutlarla aynı kodla. 2026-12-08'de ekran dışı bir pencerede denendi:
+  doğrulamanın reddettiği butonun segmenti kapandı, ve segmentler kendi
+  butonlarının aksiyonunu gönderdi.
+- Bu yoldan önce iki yol denendi, ikisi de olmadı:
+  - Grubun bir alt sınıfı. Grubu kuran fabrika metodu
+    (`images:selectionMode:labels:`) alt sınıfta çağrılınca da düz
+    `NSToolbarItemGroup` döndürüyor. Alt sınıfın alanına yazmak app'i her
+    açılışta çökertti. Alt sınıfı kendi init'iyle kurunca ekran dışı
+    pencerede bir `NSSegmentedControl` bulunamadı.
+  - Grup doğrulanırken iki butonu açıp kapatmak. Doğrulama grup için
+    `true` döndürünce AppKit iki segmenti de yeniden açtı.
+- XCUITest'te bir araç çubuğu butonunu Cmd ile sürüklemek onu araç
+  çubuğundan çıkarmadı (2026-12-08). Buton düzeninin kaydedildiğini
+  kullanıcı elle deniyor.
+
+- UI testleri iki kez başka app'lerin pencerelerine takıldı. Birinde ekranı
+  kaplayan bir pencere vardı, ötekinde test penceresinin üstünde duran bir
+  yüzen pencere. XCUITest bunları log'da "interrupting element" diye
+  yazıyor. O koşularda düşen testler, bu pencerelerin altında kalan bir
+  node'a tıklayan testlerdi.
+
+#### Doğrulanmadı
+
+Bu ikisini kullanıcı elle deneyecek.
+
+- ⌘− ve ⌘+'nın çalışıp çalışmadığı. Bu Mac'te `typeKey` ile ⌘− ve ⌘+
+  zoom'u değiştirmedi. ABD düzeninde "=" ve "$" olan tuşlarla denenince de
+  değiştirmedi. ⌘0 çalışıyor, ve test ediliyor. Sorunun kısayollarda mı,
+  yoksa XCUITest'in bu klavye düzeninde tuş göndermesinde mi olduğu
+  doğrulanmadı.
+- Customize Toolbar ile değiştirilen buton düzeninin kaydedildiği. Kaydetme
+  display mode üstünden test ediliyor. Buton düzeni de aynı
+  `autosavesConfiguration` ile kaydediliyor.
+
+#### Bu task'ta seçilen varsayılanlar
+
+Kullanıcı bunları seçmedi:
+
+- Butonların adları "Add Node" ve "Add Sibling". GLOSSARY "parent-child"
+  kelimesini yasaklıyor.
+- Zoom In ve Zoom Out her adımda 1,25 kat büyütür ya da küçültür. Sınırlar
+  tuvalin bugünkü sınırları.
+- Zoom to Fit haritayı gerçek boyundan büyük göstermez, açılıştaki gibi.
+
+#### Kabul kriterleri
+
+- Araç çubuğundaki her buton, menüdeki ya da klavyedeki karşılığının
+  yaptığını yapar. Karşılığının kapalı olduğu yerde o da kapalı.
+- Odak özellik panelindeyken araç çubuğundan node eklemek, yazılmakta olan
+  notu kendi node'unda bırakır.
+- Zoom komutları, tuvaldeki bir node'un ekrandaki boyunu elle yazılmış bir
+  oranla değiştirir. Actual Size'da node gerçek boyunda.
+- Panel butonları kenar çubuğunu ve özellik panelini açıp kapar.
+- Araç çubuğunun sağ tık menüsünde "Customize Toolbar…" var. Buton
+  düzenini değiştirmeyi deneyen bir test yok, çünkü XCUITest'te Cmd ile
+  sürüklemek butonu çıkarmadı.
+- Harita açılışta görünen alana sığdırılmış ve ortalanmış gelir. Zoom to
+  Fit açılıştaki yerleştirmeyi değiştirmez.
+- Zoom In ve Zoom Out zoom'un sınırına gelince kapanır, menüde de araç
+  çubuğunda da.
+
+#### Testler
+
+- `EVAL test=MindyUITests/ToolbarTests.swift`.
+  `testToolbarButtonsAddNodesAndALinkAsTheKeysDo`'da araç çubuğuyla bir
+  node, bir kardeş node ve bir ilişki link'i ekleniyor. Kardeş node'un
+  butonuna, ilk node'un başlığı yazılırken basılıyor. Kaydedilen dosyada iki
+  yapı link'i ve bir ilişki link'i var.
+- `testZoomCommandsScaleTheCanvas`: View menüsündeki dört komut ve araç
+  çubuğunun iki zoom butonu. Node'un ekrandaki eni her adımda elle yazılmış
+  oranla karşılaştırılıyor.
+- `testOnALargeMapZoomKeepsTheMiddleWhereItIs`: tuvalden altı kat geniş ve
+  yüksek bir harita. Zoom to Fit, Actual Size'ın yarısından küçük
+  gösteriyor. Zoom In'de yerinde kalan nokta iki ölçümden hesaplanıyor, ve
+  hem yatayda hem dikeyde tuvalin ortasına düşüyor.
+- `testTheChosenDisplayModeIsKeptAcrossLaunches`: sağ tık menüsünden seçilen
+  "Icon and Text" ve "Icon Only", app kapanıp açılınca da kalıyor. Bu test
+  kaydetmeyi kullanıcının açılışındaki kodla çalıştırıyor.
+- `testASmallMapOpensInTheMiddleOfTheCanvas` ve
+  `testATallMapOpensFittedBelowTheToolbar`: açılıştaki yerleştirme. İkisinde
+  de Zoom to Fit node'ları yerinden oynatmıyor.
+- `testZoomStopsAtEachEndOfItsRange`: zoom'un iki sınırında da o yöndeki
+  komut menüde ve araç çubuğunda kapalı, öteki açık.
+- Aynı dosyadaki öteki testler:
+  - odak not alanındayken Add Node, Add Sibling ve Draw Link'in tuvalde
+    çalışması, ve her notun kendi node'unda kalması;
+  - Marker menüsünden seçilen marker'ın, odak özellik panelindeyken de
+    kaydedilmesi;
+  - node butonlarının sadece tam bir node seçiliyken açık olması, node
+    yokken Export'un kapalı olması;
+  - Export'un ve odak not alanındayken Insert Image'ın panellerini açması;
+  - ⌘0;
+  - panel butonlarının kenar çubuğunu ve özellik panelini açıp kapaması;
+  - sağ tık menüsünde "Customize Toolbar…" olması.
+
 ## Plan sonu review (2026-12-06)
 
 T1–T13'ün tamamına üç reviewer baktı. Biri modele, formatlara ve içe

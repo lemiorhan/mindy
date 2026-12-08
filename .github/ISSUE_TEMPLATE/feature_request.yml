@@ -1,0 +1,21 @@
+name: Feature request
+description: Something Mindy should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do
+      description: Describe the work you want to get done, not the feature yet.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How Mindy could help
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead

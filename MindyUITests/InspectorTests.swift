@@ -72,8 +72,7 @@ final class InspectorTests: XCTestCase {
 
     @MainActor
     private func launch(_ app: XCUIApplication, opening file: URL, library: URL) -> XCUIElement {
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", library.path, file.path]
-        app.launch()
+        app.launch(library: library, opening: [file])
         let canvas = app.descendants(matching: .any).matching(identifier: "canvas").firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
         return canvas
