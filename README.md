@@ -19,8 +19,8 @@ each link decides whether it shapes the map or only connects two ideas. Mindy op
 files, keeps its own simple file format, and is written in native Swift with AppKit and
 Core Animation.
 
-Mindy is at version 0.1.0. It was built for one person's daily work first, so expect rough
-edges, and please report them.
+Mindy is young. It was built for one person's daily work first, so expect rough edges, and
+please report them. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
@@ -84,6 +84,17 @@ brew install --cask lemiorhan/mindy/mindy
 Mindy is not notarized by Apple. macOS marks every downloaded app with a quarantine flag,
 and refuses to open an app that is marked and not notarized. The cask removes that flag
 after installing Mindy, so that it opens.
+
+### Download
+
+Download `Mindy-<version>.zip` from the
+[latest release](https://github.com/lemiorhan/mindy/releases/latest), unzip it, and move
+`Mindy.app` to `/Applications`. A copy downloaded in a browser keeps the quarantine flag,
+so remove it yourself before the first launch:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Mindy.app
+```
 
 ### Build from source
 

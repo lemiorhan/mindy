@@ -283,18 +283,48 @@ final class ToolbarTests: XCTestCase {
         assertWidth(of: plan, is: width)
     }
 
-    /// Only ⌘0. On this Mac `typeKey` with ⌘− or ⌘+ changed nothing, and whether the
-    /// shortcuts or the typing are at fault is not verified (docs/plan.md, T14).
+    /// ⌘+ is left out: on this Mac's Turkish Q layout, `typeKey` with ⌘+ did not zoom while ⌘−
+    /// did, and what event it sent was not looked into (docs/plan.md, T14).
     @MainActor
-    func testActualSizeShortcut() throws {
+    func testZoomShortcuts() throws {
         let app = XCUIApplication()
         let plan = node("Plan", in: launch(app, opening: try map()))
         let width = plan.frame.width
 
-        choose("View", "Zoom In", in: app)
-        assertWidth(of: plan, is: width * 1.25)
+        app.typeKey("-", modifierFlags: .command)
+        assertWidth(of: plan, is: width / 1.25)
         app.typeKey("0", modifierFlags: .command)
         assertWidth(of: plan, is: width)
+    }
+
+    @MainActor
+    func testTheTitleEditorStaysOnItsNodeWhileZooming() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try map())
+        let plan = node("Plan", in: canvas)
+        let width = plan.frame.width
+        plan.doubleClick()
+        let editor = canvas.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+
+        app.typeKey("-", modifierFlags: .command)
+        assertWidth(of: plan, is: width / 1.25)
+        assertOnItsNode(editor, plan)
+        app.typeKey("-", modifierFlags: .command)
+        assertWidth(of: plan, is: width / 1.5625)
+        assertOnItsNode(editor, plan)
+        app.typeKey("0", modifierFlags: .command)
+        assertWidth(of: plan, is: width)
+        assertOnItsNode(editor, plan)
+        app.toolbars.buttons["Zoom Out"].click()
+        assertWidth(of: plan, is: width / 1.25)
+        assertOnItsNode(editor, plan)
+    }
+
+    @MainActor
+    private func assertOnItsNode(_ editor: XCUIElement, _ node: XCUIElement, line: UInt = #line) {
+        let middle = CGPoint(x: editor.frame.midX, y: editor.frame.midY)
+        XCTAssertTrue(node.frame.contains(middle), "editor \(editor.frame), node \(node.frame)", line: line)
     }
 
     /// The map is about six times wider and taller than the canvas, so it opens at less than
@@ -386,7 +416,8 @@ final class ToolbarTests: XCTestCase {
     }
 
     /// Two nodes far smaller than the canvas open at their real size, in the middle of the
-    /// canvas, give or take a scroll bar. Zoom to Fit then has nothing left to move.
+    /// canvas, give or take a scroll bar. The canvas view is then no larger than what is on
+    /// screen, so there is nothing to scroll. Zoom to Fit then has nothing left to move.
     @MainActor
     func testASmallMapOpensInTheMiddleOfTheCanvas() throws {
         let app = XCUIApplication()
@@ -397,10 +428,14 @@ final class ToolbarTests: XCTestCase {
         let opening = plan.frame.union(goal.frame)
         XCTAssertEqual(opening.midX, area.frame.midX, accuracy: 20)
         XCTAssertEqual(opening.midY, area.frame.midY, accuracy: 20)
+        XCTAssertEqual(canvas.frame.width, area.frame.width, accuracy: 20)
+        XCTAssertEqual(canvas.frame.height, area.frame.height, accuracy: 20)
 
         choose("View", "Zoom to Fit", in: app)
         XCTAssertEqual(plan.frame.union(goal.frame).midX, opening.midX, accuracy: 1)
         XCTAssertEqual(plan.frame.union(goal.frame).midY, opening.midY, accuracy: 1)
+        XCTAssertEqual(canvas.frame.width, area.frame.width, accuracy: 20)
+        XCTAssertEqual(canvas.frame.height, area.frame.height, accuracy: 20)
     }
 
     @MainActor

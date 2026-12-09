@@ -135,10 +135,22 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         NotificationCenter.default.post(name: Self.inspectedDidChange, object: self)
     }
 
-    /// Grows the view to cover `rect`, given in the view's coordinates, so the clip view can
-    /// scroll there. The view may move its contents to do so; `mapRect` says where they are.
-    func cover(_ rect: CGRect) {
-        fitFrame(covering: rect.offsetBy(dx: origin.x, dy: origin.y))
+    /// Scrolls the middle of the map to the middle of the clip view. A clip view cannot scroll
+    /// past its document, so the view first grows to cover where the clip view goes, and then
+    /// fits what is on screen again: a map smaller than the canvas leaves nothing to scroll.
+    func centerMap() {
+        guard let scrollView = enclosingScrollView else { return }
+        let clip = scrollView.contentView
+        func centered() -> CGRect {
+            CGRect(
+                x: mapRect.midX - clip.bounds.width / 2, y: mapRect.midY - clip.bounds.height / 2,
+                width: clip.bounds.width, height: clip.bounds.height
+            )
+        }
+        fitFrame(covering: centered().offsetBy(dx: origin.x, dy: origin.y))
+        clip.scroll(to: clip.constrainBoundsRect(centered()).origin)
+        scrollView.reflectScrolledClipView(clip)
+        fitFrame()
     }
 
     /// Covers the map and everything on screen, so a click anywhere on screen lands on
@@ -155,6 +167,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         origin = covered.origin
         content.bounds = covered
         setFrameSize(covered.size)
+        placeEditor()
         if let clip, let scrolled {
             clip.scroll(to: scrolled)
             enclosingScrollView?.reflectScrolledClipView(clip)

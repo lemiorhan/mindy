@@ -19,8 +19,21 @@ anlamlarıyla kullanılıyor.
     tap repo'suna bir commit gidiyor, ve `brew upgrade` yeni sürümü görüyor.
   - App Store, sandbox ve notarization yine yok. App notarize edilmediği
     için cask, kurulumdan sonra macOS'un karantina işaretini kaldırıyor.
+    Böylece Mindy'yi Homebrew ile kuran herkes, Apple'ın Developer ID'siyle
+    imzalanmamış bir app'i uyarı görmeden açıyor. App'in imzası ad-hoc.
+    Zip'i tarayıcıdan indiren ise işareti kendisi kaldırıyor; README bunun
+    komutunu yazıyor.
+    2026-12-08'de kullanıcı karar verdi: notarization ileride alınacak.
+    O zamana kadar cask işareti kaldırmaya devam ediyor, ve README bunu
+    açıkça yazıyor.
+  - App'in kimliği `io.github.lemiorhan.mindy`, .mindy dosyalarının tür
+    kimliği `io.github.lemiorhan.mindy.map` (2026-12-08). Önceki
+    `local.mindy.` kimlikleri yayınlanmayan bir app içindi. Bu kimliklere
+    kullanıcıların ayarları, dosya bağlantıları ve cask'ın temizlik adımları
+    bağlanıyor, o yüzden ilk sürümden önce değişti. Bu Mac'te eski kimlikle
+    kaydedilen ayarlar (araç çubuğu düzeni) yeni kimliğe taşınmadı.
   - Repo'nun kökündeki dosyalar (README, CONTRIBUTING ve ötekiler)
-    İngilizce. `docs/` ve `GLOSSARY.md` Türkçe kalıyor.
+    İngilizce. `docs/`, `GLOSSARY.md` ve `CLAUDE.md` Türkçe kalıyor.
 - Uygulama macOS 27 ve üstünde çalışacak.
 - Uygulamanın adı Mindy.
 - Uygulamanın arayüzü (menüler, paneller, mesajlar) İngilizce olacak.
@@ -156,7 +169,8 @@ anlamlarıyla kullanılıyor.
   - Eklenen resmin uzun kenarı 320 noktadan büyükse resim küçültülür.
   - Başlık düzenlenirken Format menüsü kullanılır. Menüde sadece bir run'ın
     tutabildiği öğeler var: Show Fonts, Bold, Italic, Underline,
-    Strikethrough, Larger, Smaller ve Show Colors.
+    Strikethrough, Larger, Smaller ve Show Colors. Larger ve Smaller'ın
+    kısayolu yok, çünkü ⌘+ ve ⌘− zoom'un (2026-12-08).
   - Katlama rozetine tıklamak node'u açar.
 
 ## Yerleşim

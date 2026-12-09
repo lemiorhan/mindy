@@ -1,6 +1,6 @@
 name: Mindy
 options:
-  bundleIdPrefix: local.mindy
+  bundleIdPrefix: io.github.lemiorhan
   deploymentTarget:
     macOS: "27.0"
 settings:
@@ -22,7 +22,7 @@ targets:
         product: MindyCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.mindy.app
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lemiorhan.mindy
         INFOPLIST_FILE: Mindy/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
@@ -37,6 +37,6 @@ targets:
       - target: Mindy
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: local.mindy.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.lemiorhan.mindy.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Mindy

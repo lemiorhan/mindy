@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Proje
 
-Mindy, Mac'te çalışan ve tek bir kişinin kullandığı serbest bir mind mapping
-uygulaması. Native Swift ile yazılacak. XMind haritalarını içe aktarıyor, ama
-kendi formatında saklıyor.
+Mindy, Mac'te çalışan, açık kaynak ve serbest bir mind mapping uygulaması.
+Homebrew ile kuruluyor (`docs/kararlar.md`, "Kapsam"). Native Swift ile
+yazılıyor. XMind haritalarını içe aktarıyor, ama kendi formatında saklıyor.
 
 ## Komutlar
 

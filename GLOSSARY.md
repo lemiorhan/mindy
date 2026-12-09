@@ -1,6 +1,6 @@
 # Mindy
 
-Mac'te çalışan, tek kişilik bir serbest mind mapping uygulaması. XMind
+Mac'te çalışan, açık kaynak ve serbest bir mind mapping uygulaması. XMind
 haritalarını içe aktarır, ama kendi formatında saklar.
 
 ## Harita ve yapısı

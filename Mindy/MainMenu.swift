@@ -60,6 +60,11 @@ enum MainMenu {
         let kept: Set = ["orderFrontFontPanel:", "addFontTrait:", "underline:", "modifyFont:", "orderFrontColorPanel:"]
         for item in fonts.items where item.action.map({ kept.contains(NSStringFromSelector($0)) }) == true {
             fonts.removeItem(item)
+            // Larger and Smaller come with ⌘+ and ⌘−, which zoom the map (docs/kararlar.md). Format
+            // is before View in the menu bar, so it would take both keys, even while disabled.
+            if item.action == #selector(NSFontManager.modifyFont(_:)) {
+                item.keyEquivalent = ""
+            }
             menu.addItem(item)
             if item.action == #selector(NSText.underline(_:)) {
                 menu.addItem(withTitle: "Strikethrough", action: #selector(CanvasView.toggleStrikethrough(_:)), keyEquivalent: "")

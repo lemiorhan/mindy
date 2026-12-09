@@ -2,7 +2,7 @@ import AppKit
 import MindyCore
 
 final class MindMapDocument: NSDocument {
-    static let mindyType = "local.mindy.map"
+    static let mindyType = "io.github.lemiorhan.mindy.map"
     static let xmindType = "org.xmind.openformat.xmind"
 
     private(set) var map = MindMap()
@@ -210,23 +210,11 @@ final class MindMapDocument: NSDocument {
     }
 
     /// Shows the whole map in the middle of the canvas, but never larger than its real size.
-    /// The canvas view covers only the map and what was on screen when it last grew, and a
-    /// clip view cannot scroll past its document, so the view first grows to cover the middle.
     private func fit(_ canvasView: CanvasView, in scrollView: NSScrollView) {
         let map = canvasView.mapRect.insetBy(dx: -40, dy: -40)
         let visible = scrollView.contentSize
         scrollView.magnification = min(1, visible.width / map.width, visible.height / map.height)
-        let clip = scrollView.contentView
-        func centered() -> CGRect {
-            let map = canvasView.mapRect
-            return CGRect(
-                x: map.midX - clip.bounds.width / 2, y: map.midY - clip.bounds.height / 2,
-                width: clip.bounds.width, height: clip.bounds.height
-            )
-        }
-        canvasView.cover(centered())
-        clip.scroll(to: clip.constrainBoundsRect(centered()).origin)
-        scrollView.reflectScrolledClipView(clip)
+        canvasView.centerMap()
     }
 
     override func read(from data: Data, ofType typeName: String) throws {

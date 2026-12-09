@@ -159,8 +159,10 @@ kompozisyon hataları erken görünür. Genişletme ondan sonra geliyor.
   tanımlanmaz, XMind'ın kendi türü olan `org.xmind.openformat.xmind`
   kullanılır. Bu kimlik, kurulu XMind'ın Info.plist'indeki
   `UTExportedTypeDeclarations` alanından okundu. App'in bundle ID'si
-  `local.mindy.app`, UI test bundle'ınınki `local.mindy.uitests`. .mindy'nin
-  tür kimliği `local.mindy.map`.
+  `io.github.lemiorhan.mindy`, UI test bundle'ınınki
+  `io.github.lemiorhan.mindy.uitests`. .mindy'nin tür kimliği
+  `io.github.lemiorhan.mindy.map`. İlk kimlikler `local.mindy.` önekini
+  taşıyordu, ve ilk sürümden önce değişti (`docs/kararlar.md`, "Kapsam").
 - **Kabul:** `swift test` ve `xcodebuild test` yeşil, boş app açılıyor, ve
   komutlar `CLAUDE.md`'ye yazılmış.
 - `EVAL none=iskelet; dışarıdan gözlenen bir davranış yok`
@@ -1071,7 +1073,9 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
   Açılıştaki yerleştirme, mini harita ve bir node'u ortaya getirmek, clip
   view'ın sınırlarını görünen alan sayıyor. Tuvalin scroll view'ı artık düz
   bir view'ın içinde, ve o view'ın safe area'sına bağlı. Böylece araç
-  çubuğunun altında başlıyor. Bu kodun hiçbiri değişmedi.
+  çubuğunun altında başlıyor. Bu düzeltme o kodun hiçbirini değiştirmedi.
+  Açılıştaki yerleştirmenin kodu daha sonra, aynı task'ta değişti
+  (`centerMap()`).
 - Denemede harita görünen alanın ortasında değil, aşağıda açılıyordu, ve bu
   araç çubuğuna bağlanmıştı. Safe area bağı bunu düzeltmedi
   ("Çalıştırınca görülenler", küçük harita maddesi).
@@ -1084,7 +1088,9 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
   mode testi kaydetmeyi kapatmaz. Böylece kullanıcının açılışıyla aynı kod
   yolundan geçer, sadece araç çubuğunun adı farklı: "MindyUITestsSaved".
   Bu adla bir kaydı app'in ayarlarında bırakır. Kullanıcının araç çubuğu
-  "Mindy" adıyla kaydediliyor.
+  "Mindy" adıyla kaydediliyor. `tools/test_ui_launch.py`, app'i bu
+  yardımcının dışından `launch()`, `open(_:)`, `activate()` ya da kendi
+  launch argümanlarıyla açan bir UI testi olunca kırmızı olur.
 - Kaydetme önce tersine kuruluydu: sadece adı verilmeyen araç çubuğu ve
   `-MindyToolbarSaves YES` alan test kaydediyordu. Kullanıcının geçtiği
   "ad verilmedi" yolu hiçbir testte çalışmıyordu (ikinci review).
@@ -1131,8 +1137,17 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
     götürmek istedi. Belge buna yer bırakmadığı için clip (228, 0)'da kaldı.
   - Zoom to Fit de aynı sebeple ortalayamadı. O anda belge clip kadardı.
   - Belge sadece haritayı ve son büyüdüğü anda ekranda olanı kapsıyor
-    (`CanvasView.fitFrame()`). Fit artık önce belgeyi ortalayacağı alanı
-    kapsayacak kadar büyütüyor (`CanvasView.cover(_:)`).
+    (`CanvasView.fitFrame()`). Fit artık haritayı `CanvasView.centerMap()`
+    ile ortalıyor. Bu metot önce belgeyi ortalayacağı alanı kapsayacak
+    kadar büyütüyor, kaydırıyor, sonra belgeyi ekranda olana göre yeniden
+    kırpıyor.
+  - Kırpma adımı ilk sürümde yoktu. Boş ya da küçük bir haritada belge
+    görünen alandan büyük kalıyordu, ve harita boş alana doğru
+    kaydırılabiliyordu.
+  - O sürümle 2026-12-08'de koşulan bütün suite'te EditingTests'in altı
+    testi düştü. Altısı da boş bir haritada tuvalin (0.3, 0.5) noktasına
+    çift tıklıyor, ve sonra hiç node bulamıyor. Aynı koşuda geçen editing
+    testleri (0.5, 0.5)'e tıklıyor. Tıklamanın nereye düştüğü ölçülmedi.
   - T14'ten önce kaymanın ne kadar olduğu ölçülmedi.
 - Açılıştaki yerleştirme ile Zoom to Fit aynı uzun haritada birkaç nokta
   farklıydı. Açılışta node'lar yaklaşık %3 büyük çizildi, ve en üst node
@@ -1161,6 +1176,27 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
 - XCUITest'te bir araç çubuğu butonunu Cmd ile sürüklemek onu araç
   çubuğundan çıkarmadı (2026-12-08). Buton düzeninin kaydedildiğini
   kullanıcı elle deniyor.
+- ⌘+ ve ⌘− zoom'a hiç ulaşmıyordu. AppKit'in font menüsünden alınan Larger
+  ve Smaller bu iki kısayolla geliyor. Menü çubuğunda Format View'dan önce
+  olduğu için tuşu Format alıyordu, öğe kapalıyken bile. Bunu son review'ün
+  reviewer'ı ekran dışı bir menüyle gösterdi. Larger ve Smaller'ın kısayolu
+  artık yok (`docs/kararlar.md`). Aynı ekran dışı menüde ⌘+ Zoom In'e, ⌘−
+  Zoom Out'a ulaştı. ABD düzenindeki gibi Shift'siz ⌘= ise hiçbir öğeye
+  ulaşmadı. Bu deneme ⌘+'yı ABD düzenindeki tuşla (keyCode 24) gönderdi.
+  Bu Mac'in Turkish Q düzeninde o tuş "−" yazıyor, yani deneme bu
+  klavyede basılan tuşu modellemiyor.
+- Bu düzeltmeden sonra bu Mac'te `typeKey` ile ⌘− zoom'u küçülttü, ⌘+ ise
+  büyütmedi (2026-12-08). Klavye düzeni Turkish Q, ve bu düzende "+"
+  Shift+4 ile ya da sayı tuş takımıyla yazılıyor. Ekran görüntüsü
+  kısayolları bu Mac'te kapalı. `typeKey`'in ⌘+ için hangi olayı gönderdiği
+  incelenmedi. Test ⌘− ve ⌘0'ı deniyor.
+- Başlık yazılırken yapılan zoom, editörü node'unun üstünden kaydırıyordu.
+  Ölçülen bir durumda Actual Size'dan sonra aradaki fark yaklaşık 300
+  noktaydı. Tuvalin görünen alanı değişince `fitFrame` view'ın origin'ini
+  kaydırıyor, ama editör eski origin'e göre yerleşmiş kalıyordu. Bu T14'ten
+  önce de trackpad'le zoom'da vardı; T14 menüyü, araç çubuğunu ve
+  kısayolları ekledi. Son review'ün reviewer'ı bunu okuyarak buldu.
+  `fitFrame` artık editörü yeniden yerleştiriyor.
 
 - UI testleri iki kez başka app'lerin pencerelerine takıldı. Birinde ekranı
   kaplayan bir pencere vardı, ötekinde test penceresinin üstünde duran bir
@@ -1168,18 +1204,24 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
   yazıyor. O koşularda düşen testler, bu pencerelerin altında kalan bir
   node'a tıklayan testlerdi.
 
+#### Elle denenenler (2026-12-09)
+
+Kullanıcı bunları elle denedi:
+
+- ⌘+ zoom'u büyüttü. XCUITest'te `typeKey` ile üç yol denenmişti: ⌘+,
+  Shift'li ⌘+ ve ⌘⇧4. Üçü de zoom'u değiştirmemişti (2026-12-08). Yani ⌘+'yı
+  koruyan bir test yok; elle denemeden sonra bir şey değişirse bunu hiçbir
+  test söylemez.
+- Customize Toolbar ile değiştirilen buton düzeni, app kapanıp açılınca
+  kaldı.
+- `Credits.html` About penceresinde göründü. O sırada dosyada sadece
+  ZIPFoundation'ın lisansı vardı.
+
 #### Doğrulanmadı
 
-Bu ikisini kullanıcı elle deneyecek.
-
-- ⌘− ve ⌘+'nın çalışıp çalışmadığı. Bu Mac'te `typeKey` ile ⌘− ve ⌘+
-  zoom'u değiştirmedi. ABD düzeninde "=" ve "$" olan tuşlarla denenince de
-  değiştirmedi. ⌘0 çalışıyor, ve test ediliyor. Sorunun kısayollarda mı,
-  yoksa XCUITest'in bu klavye düzeninde tuş göndermesinde mi olduğu
-  doğrulanmadı.
-- Customize Toolbar ile değiştirilen buton düzeninin kaydedildiği. Kaydetme
-  display mode üstünden test ediliyor. Buton düzeni de aynı
-  `autosavesConfiguration` ile kaydediliyor.
+- About Mindy penceresinde `Info.plist`'teki telif satırının ve Mindy'nin
+  kendi bilgisinin göründüğü, açık ve koyu modda. İkisi elle denemeden sonra
+  eklendi.
 
 #### Bu task'ta seçilen varsayılanlar
 
@@ -1230,6 +1272,10 @@ Kullanıcı bunları seçmedi:
   de Zoom to Fit node'ları yerinden oynatmıyor.
 - `testZoomStopsAtEachEndOfItsRange`: zoom'un iki sınırında da o yöndeki
   komut menüde ve araç çubuğunda kapalı, öteki açık.
+- `testZoomShortcuts`: ⌘− ve ⌘0, node'un ekrandaki eniyle.
+- `testTheTitleEditorStaysOnItsNodeWhileZooming`: başlık yazılırken ⌘−, ⌘0
+  ve araç çubuğundaki Zoom Out. Her adımda node'un eni gerçekten değişiyor,
+  ve editörün ortası node'un içinde.
 - Aynı dosyadaki öteki testler:
   - odak not alanındayken Add Node, Add Sibling ve Draw Link'in tuvalde
     çalışması, ve her notun kendi node'unda kalması;
@@ -1238,7 +1284,6 @@ Kullanıcı bunları seçmedi:
   - node butonlarının sadece tam bir node seçiliyken açık olması, node
     yokken Export'un kapalı olması;
   - Export'un ve odak not alanındayken Insert Image'ın panellerini açması;
-  - ⌘0;
   - panel butonlarının kenar çubuğunu ve özellik panelini açıp kapaması;
   - sağ tık menüsünde "Customize Toolbar…" olması.
 

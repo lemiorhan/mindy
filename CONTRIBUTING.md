@@ -68,16 +68,20 @@ Do not write down which original a fixture was made from. A file name is content
 
 ## Conventions
 
-- Code, the app's interface, and the files at the top of the repository are in English.
-  The documents in `docs/` and `GLOSSARY.md` are in Turkish.
-- `GLOSSARY.md` gives every concept one name, and the code uses one English name for each.
-  For example, a map has *nodes* and *links*, and a link is either *structural* or a
-  *relationship* link. Use these names in code, issues and pull requests.
+- Code, the app's interface, and the files at the top of the repository are in English,
+  except `CLAUDE.md` and `GLOSSARY.md`. Those two and the documents in `docs/` are in
+  Turkish.
+- `GLOSSARY.md` gives every concept one name, and the "Kod isimleri" table in `CLAUDE.md`
+  gives each one English name in code, such as `Node`, `Link` and `Link.isStructural`. Use
+  these names in code, issues and pull requests.
 - Write a comment only when deleting it would cost the reader something: why the code has
   this shape, which caller depends on it, which surprising behavior it guards against. Do
   not write what the line under it already says, and do not describe your change in a
   comment. That belongs in the pull request.
 - Keep a pull request to one change.
+- A new package dependency also goes into `Mindy/Credits.html` with its license text.
+  `tools/release.sh` stops a release whose `Credits.html` does not name every package in
+  `MindyCore/Package.resolved`.
 
 ## Pull requests
 
@@ -87,10 +91,30 @@ Do not write down which original a fixture was made from. A file name is content
 
 ## Releasing
 
-Only the maintainer releases. `sh tools/release.sh` builds Mindy, zips the app and prints
-the archive's SHA-256. The archive goes into a GitHub release tagged `v<version>`, and the
-cask in [lemiorhan/homebrew-mindy](https://github.com/lemiorhan/homebrew-mindy) gets the new
-version and SHA-256.
+Only the maintainer releases.
+
+1. Set the version in `Mindy/Info.plist`, as `CFBundleShortVersionString`. The release
+   script reads it from there.
+2. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [<version>] - <date>`, and start a new,
+   empty `## [Unreleased]` above it.
+3. Commit. `sh tools/release.sh` refuses to run while anything is uncommitted, because the
+   archive's SHA-256 has to belong to a commit.
+4. Run `sh tools/release.sh`. It builds Mindy, zips the app and prints the archive's path
+   and SHA-256.
+5. Tag the commit `v<version>`, push the tag, and attach the archive to a GitHub release
+   for that tag.
+6. In [lemiorhan/homebrew-mindy](https://github.com/lemiorhan/homebrew-mindy), set the
+   cask's `version` and `sha256`.
+
+For the first release the order matters: the release and the tap exist before this
+repository goes public, so that the install command in the README works from the start.
+
+`SECURITY.md` and the issue form send vulnerability reports to GitHub's private
+vulnerability reporting, which is off until it is turned on and works only on a public
+repository. Once the repository is public, turn it on with
+`gh api -X PUT repos/lemiorhan/mindy/private-vulnerability-reporting`, and check it with
+`gh api repos/lemiorhan/mindy/private-vulnerability-reporting`, which answers
+`{"enabled":true}`.
 
 ## License
 
