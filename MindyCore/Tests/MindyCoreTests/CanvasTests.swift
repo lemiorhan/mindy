@@ -172,11 +172,17 @@ struct CanvasTests {
         #expect(close(curve, Curve(start: CGPoint(x: 0, y: 20), control1: CGPoint(x: 0, y: 100), control2: CGPoint(x: 125, y: 10), end: CGPoint(x: 250, y: 0))), "\(curve)")
     }
 
-    @Test func aRelationshipBetweenTwoNodesAtTheSamePlaceLeavesStraightDownAndPointsDown() throws {
-        let map = relationship(to: .zero, nil, nil)
-        let (curve, arrowhead) = try onlyRelationship(canvas(map))
-        #expect(curve == Curve(start: CGPoint(x: 0, y: 20), control1: CGPoint(x: 0, y: 20), control2: CGPoint(x: 0, y: 20), end: CGPoint(x: 0, y: 20)))
-        #expect(close(arrowhead, tip: CGPoint(x: 0, y: 20), corners: (CGPoint(x: -5, y: 10), CGPoint(x: 5, y: 10))))
+    @Test func aRelationshipEndWhoseControlPointIsTheMiddleOfItsNodeLeavesStraightDown() throws {
+        let map = relationship(to: CGPoint(x: 300, y: 0), .offset(.zero), nil)
+        let (curve, _) = try onlyRelationship(canvas(map))
+        #expect(curve.start == CGPoint(x: 0, y: 20))
+        #expect(curve.control1 == .zero)
+    }
+
+    @Test func anArrowheadOnACurveWithNoLengthPointsDown() {
+        let point = CGPoint(x: 0, y: 20)
+        let arrowhead = Canvas.arrowhead(at: Curve(start: point, control1: point, control2: point, end: point))
+        #expect(close(arrowhead, tip: point, corners: (CGPoint(x: -5, y: 10), CGPoint(x: 5, y: 10))))
     }
 
     @Test func aCenterTitleSitsCenteredAboveItsCenter() {
@@ -188,14 +194,16 @@ struct CanvasTests {
         #expect(canvas.centerTitles == [center: CGRect(x: -20, y: -10 - 6 - 18, width: 60, height: 18)])
     }
 
-    @Test func theNodeAtAPointIsTheOneDrawnLast() {
+    /// The second node is drawn clear below the first, its box from y 25 to 65.
+    @Test func aNodePutOverAnotherIsDrawnAndFoundClearOfIt() {
         var map = MindMap()
         let first = map.addFreeNode(at: .zero)
         let second = map.addFreeNode(at: CGPoint(x: 30, y: 0))
         let canvas = canvas(map)
-        #expect(canvas.node(at: CGPoint(x: -40, y: 0)) == first)
-        #expect(canvas.node(at: CGPoint(x: 10, y: 0)) == second)
-        #expect(canvas.node(at: CGPoint(x: 10, y: 30)) == nil)
+        #expect(canvas.boxes[second] == CGRect(x: -20, y: 25, width: 100, height: 40))
+        #expect(canvas.node(at: CGPoint(x: 10, y: 0)) == first)
+        #expect(canvas.node(at: CGPoint(x: 10, y: 22)) == nil)
+        #expect(canvas.node(at: CGPoint(x: 10, y: 30)) == second)
     }
 
     /// The center's box is (-50, -20, 100, 40) and the right node's (250, 80, 100, 40).
@@ -356,21 +364,6 @@ struct CanvasLayerTests {
         for text in Array(layer.nodeLayers.values) + Array(layer.centerTitleLayers.values) {
             #expect(sublayers.contains(text))
         }
-    }
-
-    @Test func aLaterNodeIsLayeredOverAnEarlierOneAsTheHitTestAssumes() throws {
-        var map = MindMap()
-        let first = map.addFreeNode(at: .zero)
-        let second = map.addFreeNode(at: CGPoint(x: 30, y: 0))
-        let canvas = canvas(map)
-        let layer = CanvasLayer(canvas: canvas)
-        let sublayers = layer.sublayers ?? []
-        let firstLayer = try #require(layer.nodeLayers[first])
-        let secondLayer = try #require(layer.nodeLayers[second])
-        let firstIndex = try #require(sublayers.firstIndex(of: firstLayer))
-        let secondIndex = try #require(sublayers.firstIndex(of: secondLayer))
-        #expect(secondIndex > firstIndex)
-        #expect(canvas.node(at: CGPoint(x: 10, y: 0)) == second)
     }
 
     /// The center title has no fill, so whatever is painted in its frame is its text.

@@ -367,6 +367,9 @@ private func randomSheets(_ count: Int, _ rng: inout SplitMix64) throws -> (cont
         let children = depth < 3 ? rng.below(5) : 0
         if children > 0 {
             made["children"] = ["attached": (0..<children).map { _ in topic(sheet: sheet, depth: depth + 1, &rng) }]
+            if rng.below(4) == 0 {
+                made["branch"] = "folded"
+            }
         }
         return made
     }
@@ -388,7 +391,8 @@ private func randomSheets(_ count: Int, _ rng: inout SplitMix64) throws -> (cont
             children["detached"] = detached
             root["children"] = children
         }
-        sheets.append(["id": "sheet\(sheet)", "title": "Sheet \(sheet)", "rootTopic": root])
+        let title = (["Sheet \(sheet)"] + (0..<rng.below(30)).map { _ in "wwwww" }).joined(separator: " ")
+        sheets.append(["id": "sheet\(sheet)", "title": title, "rootTopic": root])
     }
     let content = try JSONSerialization.data(withJSONObject: sheets)
     return (String(decoding: content, as: UTF8.self), positions)
@@ -409,11 +413,15 @@ struct XMindArrangementTests {
     }
 
     /// Sheet i sits right of sheet i - 1 in its row, and every row sits below the row
-    /// before it, so no two sheets overlap. Free nodes count as part of their sheet.
+    /// before it, at least 120 apart. A sheet is everything the canvas draws for it:
+    /// boxes, its free nodes, its center title and its fold badges.
     @Test func importedSheetsStandInARowByRowGridAboutAsWideAsItIsTallWithoutOverlapping() throws {
+        let gap: CGFloat = 120
         var runsWithSeveralRows = 0
         var runsWithSeveralSheetsInARow = 0
         var freeNodesChecked = 0
+        var titlesReachingPastTheirSheetsBoxes = 0
+        var badgesReachingPastTheirSheetsBoxes = 0
         for seed in UInt64(1)...30 {
             var rng = SplitMix64(seed: seed)
             let count = 1 + rng.below(10)
@@ -421,29 +429,43 @@ struct XMindArrangementTests {
             let map = try MindMap(xmind: xmind(content: content))
             #expect(brokenInvariants(map) == [], "seed \(seed)")
             var measurer = NodeMeasurer()
-            let sizes = measurer.sizes(of: map)
-            let places = map.places(sizes: sizes)
+            let canvas = Canvas(map: map, measurer: &measurer)
             var boxes = Array(repeating: CGRect.null, count: count)
             var centers: [Int: CGPoint] = [:]
-            for node in map.nodes.values {
-                boxes[sheetIndex(of: node)] = boxes[sheetIndex(of: node)].union(box(at: places[node.id]!, size: sizes[node.id]!))
+            for (id, box) in canvas.boxes {
+                let node = map.nodes[id]!
+                boxes[sheetIndex(of: node)] = boxes[sheetIndex(of: node)].union(box)
                 if node.isCenter {
                     centers[sheetIndex(of: node)] = node.position
                 }
+            }
+            var sheets = boxes
+            for (id, title) in canvas.centerTitles {
+                let sheet = sheetIndex(of: map.nodes[id]!)
+                if !boxes[sheet].contains(title) { titlesReachingPastTheirSheetsBoxes += 1 }
+                sheets[sheet] = sheets[sheet].union(title)
+            }
+            for (id, badge) in canvas.foldBadges {
+                let sheet = sheetIndex(of: map.nodes[id]!)
+                if !boxes[sheet].contains(badge.frame) { badgesReachingPastTheirSheetsBoxes += 1 }
+                sheets[sheet] = sheets[sheet].union(badge.frame)
             }
             var columns = 1
             while columns * columns < count {
                 columns += 1
             }
-            let rows = stride(from: 0, to: count, by: columns).map { Array(boxes[$0..<min($0 + columns, count)]) }
+            let rows = stride(from: 0, to: count, by: columns).map { Array(sheets[$0..<min($0 + columns, count)]) }
             for row in rows {
                 for (left, right) in zip(row, row.dropFirst()) {
-                    #expect(left.maxX < right.minX, "seed \(seed): a sheet is not right of the sheet before it")
+                    #expect(right.minX - left.maxX >= gap - 1e-6, "seed \(seed): a sheet is not right of the sheet before it")
                 }
                 if row.count > 1 { runsWithSeveralSheetsInARow += 1 }
             }
             for (upper, lower) in zip(rows, rows.dropFirst()) {
-                #expect(upper.map(\.maxY).max()! < lower.map(\.minY).min()!, "seed \(seed): a row is not below the row before it")
+                #expect(
+                    lower.map(\.minY).min()! - upper.map(\.maxY).max()! >= gap - 1e-6,
+                    "seed \(seed): a row is not below the row before it"
+                )
             }
             if rows.count > 1 { runsWithSeveralRows += 1 }
             for node in map.nodes.values where map.isFree(node.id) {
@@ -457,6 +479,8 @@ struct XMindArrangementTests {
         #expect(runsWithSeveralRows > 0)
         #expect(runsWithSeveralSheetsInARow > 0)
         #expect(freeNodesChecked > 0)
+        #expect(titlesReachingPastTheirSheetsBoxes > 0)
+        #expect(badgesReachingPastTheirSheetsBoxes > 0)
     }
 }
 
@@ -509,29 +533,23 @@ struct XMindFixtureTests {
         }
     }
 
-    @Test func everyFixtureIsLaidOutWithoutOverlapsInsideATreeOrBetweenTheTreesOfTwoCenters() throws {
+    @Test func nothingTheCanvasDrawsForAFixtureOverlaps() throws {
         let folder = try fixtures()
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".xmind") }
         var mapsWithSeveralCenters = 0
+        var mapsWithAFreeNodeDrawnAwayFromItsPosition = 0
         for name in files.sorted() {
             let map = try MindMap(xmind: Data(contentsOf: folder.appending(path: name)))
             var measurer = NodeMeasurer()
-            let sizes = measurer.sizes(of: map)
-            let places = map.places(sizes: sizes)
-            #expect(overlapsInsideATree(map, sizes: sizes, places: places) == [], "\(name)")
-            var centerTrees: [NodeID: CGRect] = [:]
-            for (id, root) in treeRoots(map, places: places) where map.nodes[root]!.isCenter {
-                centerTrees[root, default: .null] = centerTrees[root, default: .null].union(box(at: places[id]!, size: sizes[id]!))
+            let canvas = Canvas(map: map, measurer: &measurer)
+            #expect(overlapsOnTheCanvas(canvas) == [], "\(name)")
+            if map.nodes.values.filter(\.isCenter).count > 1 { mapsWithSeveralCenters += 1 }
+            if map.nodes.values.contains(where: { map.isFree($0.id) && canvas.places[$0.id] != $0.position }) {
+                mapsWithAFreeNodeDrawnAwayFromItsPosition += 1
             }
-            let trees = Array(centerTrees.values)
-            for i in trees.indices {
-                for j in trees.indices where i < j {
-                    #expect(!overlap(trees[i], trees[j]), "\(name): the trees of two centers overlap")
-                }
-            }
-            if trees.count > 1 { mapsWithSeveralCenters += 1 }
         }
         #expect(mapsWithSeveralCenters > 0)
+        #expect(mapsWithAFreeNodeDrawnAwayFromItsPosition > 0)
     }
 
     /// The expected order was read from the fixture's content.json with Python, not with this reader.
@@ -619,7 +637,9 @@ struct XMindArchiveContractTests {
                 #expect(Counts(result) == counts, "\(path)")
                 #expect(brokenInvariants(map) == [], "\(path)")
                 var measurer = NodeMeasurer()
-                #expect(brokenLayoutRules(map, sizes: measurer.sizes(of: map), &layoutEvents) == [], "\(path)")
+                let sizes = measurer.sizes(of: map)
+                #expect(brokenLayoutRules(map, sizes: sizes, centerTitleSizes: measurer.centerTitleSizes(of: map), &layoutEvents) == [], "\(path)")
+                #expect(overlapsOnTheCanvas(Canvas(map: map, measurer: &measurer)) == [], "\(path)")
                 read += 1
             } catch let error as XMindReadError {
                 Issue.record("\(path): \(error.message)")
@@ -628,6 +648,7 @@ struct XMindArchiveContractTests {
         #expect(read == expected.count)
         #expect(layoutEvents.unbalancedMapsUsingBothSides > 0)
         #expect(layoutEvents.balancedMapsNotSplitInHalf > 0)
+        #expect(layoutEvents.treesMovedUp + layoutEvents.treesMovedDown > 0)
     }
 }
 

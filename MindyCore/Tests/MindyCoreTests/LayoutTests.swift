@@ -30,6 +30,24 @@ func treeRoots(_ map: MindMap, places: [NodeID: CGPoint]) -> [NodeID: NodeID] {
     return roots
 }
 
+/// Every two of the boxes, center titles and fold badges the canvas draws that overlap.
+func overlapsOnTheCanvas(_ canvas: Canvas) -> [String] {
+    var frames = canvas.boxes.map { ("node \($0.key.value)", $0.value) }
+    frames += canvas.centerTitles.map { ("the center title of \($0.key.value)", $0.value) }
+    frames += canvas.foldBadges.map { ("the fold badge of \($0.key.value)", $0.value.frame) }
+    frames.sort { $0.1.minX < $1.1.minX }
+    var found: [String] = []
+    for i in frames.indices {
+        for j in frames.indices[(i + 1)...] {
+            guard frames[j].1.minX < frames[i].1.maxX else { break }
+            if overlap(frames[i].1, frames[j].1) {
+                found.append("\(frames[i].0) and \(frames[j].0) overlap")
+            }
+        }
+    }
+    return found
+}
+
 func overlapsInsideATree(_ map: MindMap, sizes: [NodeID: CGSize], places: [NodeID: CGPoint]) -> [String] {
     let roots = treeRoots(map, places: places)
     let trees = Dictionary(grouping: places.keys, by: { roots[$0]! })
@@ -64,6 +82,11 @@ struct LayoutEvents {
     var siblingPairsOnAMapsLeft = 0
     var siblingPairsInARow = 0
     var otherSiblingPairs = 0
+    var treesMovedUp = 0
+    var treesMovedDown = 0
+    var treesMovedClearOfACenterTitle = 0
+    var treesMovedClearOfAFoldBadge = 0
+    var foldBadgesAcrossTheirSiblings = 0
 }
 
 /// How a node lays out the targets stacked around it.
@@ -186,8 +209,47 @@ private func branchHeight(of id: NodeID, _ map: MindMap, sizes: [NodeID: CGSize]
     return bounds.height
 }
 
-func brokenLayoutRules(_ map: MindMap, sizes: [NodeID: CGSize], _ events: inout LayoutEvents) -> [String] {
-    let arrangement = map.arrangement(sizes: sizes)
+/// A tree drawn away from its `position` moved only up or down, and only because at its
+/// position the rectangle around it would overlap a frame of another tree. It moved no
+/// further than past every other tree and its own height, with the gap.
+private func brokenTreeMoves(_ map: MindMap, sizes: [NodeID: CGSize], _ arrangement: Arrangement, _ events: inout LayoutEvents) -> [String] {
+    let places = arrangement.places
+    let roots = treeRoots(map, places: places)
+    var frames: [NodeID: [(kind: String, frame: CGRect)]] = [:]
+    for (id, root) in roots {
+        frames[root, default: []].append(("box", box(at: places[id]!, size: sizes[id]!)))
+        if let title = arrangement.centerTitles[id] { frames[root]!.append(("title", title)) }
+        if let badge = arrangement.foldBadges[id] { frames[root]!.append(("badge", badge.frame)) }
+    }
+    var broken: [String] = []
+    for (root, own) in frames {
+        let position = map.nodes[root]!.position!
+        let shift = places[root]!.y - position.y
+        if places[root]!.x != position.x {
+            broken.append("node \(root.value) is drawn at x \(places[root]!.x) instead of its position's \(position.x)")
+        }
+        guard shift != 0 else { continue }
+        if shift < 0 { events.treesMovedUp += 1 } else { events.treesMovedDown += 1 }
+        let others = frames.filter { $0.key != root }.values.flatMap { $0 }
+        let bounds = own.reduce(CGRect.null) { $0.union($1.frame) }
+        let overlapping = others.filter { overlap(bounds.offsetBy(dx: 0, dy: -shift), $0.frame) }.map(\.kind)
+        if overlapping.isEmpty {
+            broken.append("the tree of node \(root.value) moved \(shift) but would overlap nothing at its position")
+        }
+        if overlapping.contains("title") { events.treesMovedClearOfACenterTitle += 1 }
+        if overlapping.contains("badge") { events.treesMovedClearOfAFoldBadge += 1 }
+        let span = others.reduce(CGRect.null) { $0.union($1.frame) }
+        if abs(shift) >= span.height + bounds.height + MindMap.treeGap {
+            broken.append("the tree of node \(root.value) moved \(shift), past every other tree")
+        }
+    }
+    return broken
+}
+
+func brokenLayoutRules(
+    _ map: MindMap, sizes: [NodeID: CGSize], centerTitleSizes: [NodeID: CGSize] = [:], _ events: inout LayoutEvents
+) -> [String] {
+    let arrangement = map.arrangement(sizes: sizes, centerTitleSizes: centerTitleSizes)
     let places = arrangement.places
     let hidden = map.hiddenNodes()
     let visible = Set(map.nodes.keys).subtracting(hidden)
@@ -195,11 +257,7 @@ func brokenLayoutRules(_ map: MindMap, sizes: [NodeID: CGSize], _ events: inout 
     if Set(places.keys) != visible {
         return ["places cover \(places.keys.map(\.value).sorted()) but the visible nodes are \(visible.map(\.value).sorted())"]
     }
-    for id in visible {
-        if let position = map.nodes[id]!.position, places[id] != position {
-            broken.append("node \(id.value) is placed at \(places[id]!) instead of its position \(position)")
-        }
-    }
+    broken += brokenTreeMoves(map, sizes: sizes, arrangement, &events)
     broken += overlapsInsideATree(map, sizes: sizes, places: places)
 
     let themes = map.resolvedThemes()
@@ -332,22 +390,38 @@ struct LayoutTests {
             var extra = SplitMix64(seed: seed &+ 2_000_000)
             var map = MindMap()
             var sizes: [NodeID: CGSize] = [:]
+            var titleSizes: [NodeID: CGSize] = [:]
             for step in 0..<150 {
                 try? randomEdit(&map, &rng, &events)
                 if extra.below(4) == 0, let id = extra.pick(map.nodes.keys.sorted { $0.value < $1.value }) {
                     let layouts: [Layout?] = [nil, .map(.balanced), .map(.unbalanced(rightCount: Int(extra.below(4)))), .logicRight, .logicLeft, .orgChart]
                     map.nodes[id]!.ownLayout = extra.pick(layouts)!
                 }
+                if extra.below(4) == 0, let id = extra.pick(map.nodes.keys.sorted { $0.value < $1.value }) {
+                    map.nodes[id]!.isFolded.toggle()
+                }
                 // Sizes on a coarse grid make two sides of a map equally tall often
                 // enough to check that a tie goes right.
                 for id in map.nodes.keys.sorted(by: { $0.value < $1.value }) where sizes[id] == nil {
                     sizes[id] = CGSize(width: Double(20 + 20 * extra.below(9)), height: Double(10 + 30 * extra.below(8)))
+                    titleSizes[id] = CGSize(width: Double(20 + 40 * extra.below(6)), height: Double(12 + 6 * extra.below(2)))
                 }
                 guard step % 5 == 4 else { continue }
-                let broken = brokenLayoutRules(map, sizes: sizes, &layoutEvents)
+                let centerTitleSizes = titleSizes.filter { map.nodes[$0.key]?.centerTitle != nil }
+                var broken = brokenLayoutRules(map, sizes: sizes, centerTitleSizes: centerTitleSizes, &layoutEvents)
+                broken += overlapsOnTheCanvas(Canvas(map: map, sizes: sizes, centerTitleSizes: centerTitleSizes))
                 guard broken.isEmpty else {
                     Issue.record("seed \(seed), step \(step): \(broken)")
                     return
+                }
+                // A badge that does not stand where its siblings go is what the
+                // layout has to leave room for.
+                let arrangement = map.arrangement(sizes: sizes, centerTitleSizes: centerTitleSizes)
+                for id in arrangement.foldBadges.keys where map.nodes[id]!.position == nil && !map.siblings(of: id).isEmpty {
+                    let source = map.structuralSources(of: id).first { arrangement.places[$0] != nil }!
+                    if arrangement.downward.contains(id) != arrangement.downward.contains(source) {
+                        layoutEvents.foldBadgesAcrossTheirSiblings += 1
+                    }
                 }
             }
         }
@@ -368,6 +442,11 @@ struct LayoutTests {
         #expect(layoutEvents.siblingPairsOnAMapsLeft > 0)
         #expect(layoutEvents.siblingPairsInARow > 0)
         #expect(layoutEvents.otherSiblingPairs > 0)
+        #expect(layoutEvents.treesMovedUp > 0)
+        #expect(layoutEvents.treesMovedDown > 0)
+        #expect(layoutEvents.treesMovedClearOfACenterTitle > 0)
+        #expect(layoutEvents.treesMovedClearOfAFoldBadge > 0)
+        #expect(layoutEvents.foldBadgesAcrossTheirSiblings > 0)
     }
 
     private func center(_ map: inout MindMap, layout: Layout? = nil) -> NodeID {
@@ -443,6 +522,21 @@ struct LayoutTests {
 
         #expect([a, belowA].map { places[$0]!.x } == [112, 204])
         #expect([c, belowC].map { places[$0] } == [CGPoint(x: -112, y: 0), CGPoint(x: -204, y: 0)])
+    }
+
+    /// The center is 100 wide and its title 300, so a and c stand 150 + 32 + 30 = 212
+    /// from it. A title narrower than the center changes nothing: 50 + 32 + 30 = 112.
+    @Test(arguments: [(300, 212), (80, 112)] as [(CGFloat, CGFloat)])
+    func theNodesBesideACenterStandClearOfATitleWiderThanIt(titleWidth: CGFloat, distance: CGFloat) {
+        var map = MindMap()
+        let root = center(&map)
+        let a = map.tab(from: root)
+        map.tab(from: root)
+        let c = map.tab(from: root)
+        var sizes = Dictionary(uniqueKeysWithValues: map.nodes.keys.map { ($0, CGSize(width: 60, height: 20)) })
+        sizes[root] = CGSize(width: 100, height: 40)
+        let places = map.places(sizes: sizes, centerTitleSizes: [root: CGSize(width: titleWidth, height: 18)])
+        #expect([a, c].map { places[$0]!.x } == [distance, -distance])
     }
 
     @Test(arguments: [(0, [false, false, false]), (1, [true, false, false]), (5, [true, true, true])])
@@ -559,6 +653,126 @@ struct LayoutTests {
         #expect(map.isFree(shared) && !map.isFree(below))
         #expect(after[shared] == before[shared])
         #expect(after[below] == before[below])
+    }
+
+    /// Every node is 100 by 40. The second node's box would reach from y -10 to 30 or
+    /// from -30 to 10 over the first's, -20 to 20, so it moves 5 past the first's edge.
+    @Test(arguments: [(10, 45), (-10, -45)] as [(CGFloat, CGFloat)])
+    func aFreeNodeOverAnotherIsDrawnClearOfItOnTheSideItsPositionIsOn(positionY: CGFloat, drawnY: CGFloat) {
+        var map = MindMap()
+        let first = map.addFreeNode(at: .zero)
+        let second = map.addFreeNode(at: CGPoint(x: 30, y: positionY))
+        let places = map.places(sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) })
+        #expect(places == [first: .zero, second: CGPoint(x: 30, y: drawnY)])
+        #expect(map.nodes[second]!.position == CGPoint(x: 30, y: positionY))
+    }
+
+    /// The free node's box, from y 10 to 50, overlaps the center's, which ends at 20,
+    /// so its tree moves down 15. Its target stands 50 + 32 + 50 to its right.
+    @Test func aTreeMovesWholeAndTheCenterDoesNotMoveForAFreeNodeMadeBeforeIt() {
+        var map = MindMap()
+        let free = map.addFreeNode(at: CGPoint(x: 0, y: 30))
+        let target = map.tab(from: free)
+        let root = center(&map)
+        let places = map.places(sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) })
+        #expect(places == [root: .zero, free: CGPoint(x: 0, y: 45), target: CGPoint(x: 132, y: 45)])
+    }
+
+    /// The center title stands from y -44 to -26 and the free node's box from -70 to
+    /// -30, so the free node moves up until its box ends at -49. The fold badge stands
+    /// from x 54 to 70 and y -8 to 8; the other free node's box starts at x 60, and
+    /// moves down until it starts at y 13.
+    @Test func aTreeIsDrawnClearOfCenterTitlesAndFoldBadgesToo() {
+        var map = MindMap()
+        let root = center(&map)
+        try! map.setCenterTitle("Plan", of: root)
+        map.tab(from: root)
+        map.setFolded(true, node: root)
+        let aboveTheTitle = map.addFreeNode(at: CGPoint(x: 0, y: -50))
+        let besideTheBadge = map.addFreeNode(at: CGPoint(x: 110, y: 0))
+        let places = map.places(
+            sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) }, centerTitleSizes: [root: CGSize(width: 60, height: 18)]
+        )
+        #expect(places == [root: .zero, aboveTheTitle: CGPoint(x: 0, y: -69), besideTheBadge: CGPoint(x: 110, y: 33)])
+    }
+
+    /// Every node is 100 by 40 and each badge 16 by 16, 4 from its node. Targets stand
+    /// 32 from their source and 10 apart. `a` lays out below it and is folded, so its
+    /// badge takes 20 of the stack: 60 + 10 + 40 stands from y -55.
+    @Test func aFoldBadgeBelowANodeInAStackPushesTheNextSiblingDown() throws {
+        var map = MindMap()
+        let free = map.addFreeNode(at: .zero)
+        let a = map.tab(from: free)
+        let b = map.tab(from: free)
+        map.tab(from: a)
+        try map.setOwnLayout(.orgChart, of: a)
+        map.setFolded(true, node: a)
+        let sizes = map.nodes.mapValues { _ in CGSize(width: 100, height: 40) }
+        #expect(map.places(sizes: sizes) == [free: .zero, a: CGPoint(x: 132, y: -35), b: CGPoint(x: 132, y: 35)])
+        #expect(overlapsOnTheCanvas(Canvas(map: map, sizes: sizes, centerTitleSizes: [:])) == [])
+    }
+
+    /// The free node's targets stand in a row 32 below it, 10 apart. The folded node's
+    /// badge takes 20 right of it, in its own logic-right layout or in that of the
+    /// branch it ends.
+    @Test(arguments: [false, true])
+    func aFoldBadgeBesideANodeInARowPushesTheNextColumnRight(atTheEndOfABranch: Bool) throws {
+        var map = MindMap()
+        let free = map.addFreeNode(at: .zero)
+        try map.setOwnLayout(.orgChart, of: free)
+        let a = map.tab(from: free)
+        try map.setOwnLayout(.logicRight, of: a)
+        let folded = atTheEndOfABranch ? map.tab(from: a) : a
+        map.tab(from: folded)
+        map.setFolded(true, node: folded)
+        let b = map.tab(from: free)
+        let sizes = map.nodes.mapValues { _ in CGSize(width: 100, height: 40) }
+        // 120 + 10 + 100 wide, or, for the branch, 100 + 32 + 120 + 10 + 100.
+        let expected: [NodeID: CGPoint] = atTheEndOfABranch
+            ? [free: .zero, a: CGPoint(x: -131, y: 72), folded: CGPoint(x: 1, y: 72), b: CGPoint(x: 131, y: 72)]
+            : [free: .zero, a: CGPoint(x: -65, y: 72), b: CGPoint(x: 65, y: 72)]
+        #expect(map.places(sizes: sizes) == expected)
+        #expect(overlapsOnTheCanvas(Canvas(map: map, sizes: sizes, centerTitleSizes: [:])) == [])
+    }
+
+    /// The second node of the row lays out to the left and is folded, so its badge takes
+    /// 20 left of it, between it and the first: 100 + 10 + 120 wide, from x -115.
+    @Test func aFoldBadgeLeftOfANodeInARowWidensItsColumn() throws {
+        var map = MindMap()
+        let free = map.addFreeNode(at: .zero)
+        try map.setOwnLayout(.orgChart, of: free)
+        let a = map.tab(from: free)
+        let b = map.tab(from: free)
+        try map.setOwnLayout(.logicLeft, of: b)
+        map.tab(from: b)
+        map.setFolded(true, node: b)
+        let sizes = map.nodes.mapValues { _ in CGSize(width: 100, height: 40) }
+        #expect(map.places(sizes: sizes) == [free: .zero, a: CGPoint(x: -65, y: 72), b: CGPoint(x: 65, y: 72)])
+        #expect(overlapsOnTheCanvas(Canvas(map: map, sizes: sizes, centerTitleSizes: [:])) == [])
+    }
+
+    /// The free node is drawn before the pinned one, which moves up clear of it. The
+    /// node pinned below two sources is drawn after the node pinned below one, although
+    /// its id is lower, and moves down clear of it.
+    @Test func freeNodesAreDrawnBeforePinnedNodesAndPinnedNodesAfterTheirSources() {
+        var map = MindMap()
+        let root = center(&map)
+        let pinnedBelowTwo = map.tab(from: root)
+        let pinnedBelowOne = map.tab(from: root)
+        let pinned = map.tab(from: root)
+        map.links.append(Link(id: map.makeLinkID(), source: pinnedBelowOne, target: pinnedBelowTwo, isStructural: true))
+        map.pin(pinnedBelowOne, at: CGPoint(x: 300, y: 0))
+        map.pin(pinnedBelowTwo, at: CGPoint(x: 300, y: 10))
+        map.pin(pinned, at: CGPoint(x: 600, y: 0))
+        let free = map.addFreeNode(at: CGPoint(x: 600, y: 10))
+        let places = map.places(sizes: map.nodes.mapValues { _ in CGSize(width: 100, height: 40) })
+        #expect(places == [
+            root: .zero,
+            pinnedBelowOne: CGPoint(x: 300, y: 0),
+            pinnedBelowTwo: CGPoint(x: 300, y: 45),
+            free: CGPoint(x: 600, y: 10),
+            pinned: CGPoint(x: 600, y: -35),
+        ])
     }
 
     @Test func aFreeNodeGrowsToItsRightUnlessItChoseTheMapOrLogicLeft() {

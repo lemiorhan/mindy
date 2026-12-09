@@ -317,6 +317,9 @@ Farklar, ve her birine bakacak task:
    olması (1. madde). Mindy XMind'ın bölünmesiyle denenmedi. Yerleşimin çakışma testi tek bir ağacın içine bakıyor
    (`overlapsInsideATree`). Sayfaları okuyucunun ızgara testi ayırıyor.
    Serbest node'un ağacıyla başka bir ağaç arasında kontrol yok.
+   2026-12-09'dan beri değen ağaç çizimde kayıyor, ve testler tuvalin
+   çizdiği her şeyi karşılaştırıyor ("Çakışma (2026-12-09)"). Bölünme farkı
+   duruyor.
 4. **Katlama okunmuyor (T11).** a'da XMind katlı node'ların altını
    göstermiyor, Mindy hepsini gösteriyor. XMind ayrıca katlı node'un yanına, gizlediği node
    sayısını yazıyor.
@@ -867,6 +870,9 @@ Haritalar repo'ya girmedi. Renkleri okuyan script scratchpad'deydi.
 - fixture-06 bir XMind 8 haritası. Mindy bazı yazıları XMind 8'in
   thumbnail'ındakinden büyük çiziyor, ve bu yüzden bazı node'lar üst üste
   biniyor. Sebep doğrulanmadı.
+- 2026-12-09'dan beri bu iki fixture'da da hiçbir şey üst üste çizilmiyor,
+  çünkü değen ağaç kayıyor ("Çakışma (2026-12-09)"). Yazıların büyük
+  çizilmesinin sebebi hâlâ bulunmadı.
 - Özellik paneli T10'dan beri AppKit ile yazılı. Karar dosyası paneller için
   SwiftUI diyordu. 2026-12-03'te karar AppKit oldu.
 - Anonimleştirme script'i sayfanın `compactLayoutModeLevel` ayarını içerik
@@ -1589,6 +1595,120 @@ Kabul kriterleri:
     build'de çakışma yok. Çakışan iki tuval komutuyla yapılan bir Release
     build açıldı ve kapanmadı. Bu, menü item'ının kısayolunun boşaldığını
     göstermiyor.
+
+### Çakışma (2026-12-09)
+
+- **İstek:** Hiçbir yazı ya da node üst üste binmemeli. Kullanıcı bunu içe
+  aktarılan bir haritada gördü. Karar `docs/kararlar.md`'de, "Yerleşim".
+- **Önce ölçülen:**
+  - Arşivin conflicted copy olmayan 172 haritası ve 7 fixture tarandı.
+    Tuvalin çizdiği kutular, merkez başlıkları ve katlama rozetleri ikişer
+    ikişer karşılaştırıldı. 13 haritada merkezin ağacı ile bir serbest
+    node'un ağacı, 5 haritada iki serbest node'un ağacı üst üste biniyordu.
+    Başlık ve rozet çakışması yoktu. Bir ağacın kendi içinde çakışma yoktu.
+  - `LayoutTests`'teki rastgele düzenlemelerle kurulan haritaların 3000
+    anında bunlara ek olarak şunlar da üst üste biniyordu: iki merkezin
+    ağaçları, sabit node'un ağacı ile kendi merkezinin ağacı, merkez başlığı
+    ile başka ağacın node'u, rozet ile başka ağacın node'u. Bu tarama sadece
+    ağaçların arasına baktı.
+  - Tarayan testler scratchpad'deydi, repo'da değil.
+- **Yapılan:**
+  - Yerleşimin son adımı ağaçları ayırıyor (`separate`). Merkez başlıklarını
+    ve katlama rozetlerini artık yerleşim koyuyor. `Canvas` onları
+    `Arrangement`'tan alıyor.
+  - XMind okuyucusu her sayfayı kendi başına yerleştirip ızgarayı kuruyor.
+    Okuyucuda bütün sayfalar aynı yerden başlıyor. Birlikte yerleştirilince
+    ağaçlar ızgaradan önce birbirinden kayardı.
+  - Merkez başlığı merkezden genişse yanındaki node'lar başlığın kenarından
+    başlıyor. Rastgele test, uzun bir başlığın kendi ağacındaki bir ana
+    node'a değdiğini buldu.
+- **Testler:**
+  - Eval, yani değişmez (invariant): `LayoutTests`'te
+    `randomMapsAreLaidOutWithoutOverlapsAndEachBranchKeepsItsSideAndOrder`.
+    Tuvalin çizdiği hiçbir iki kutu, başlık ya da rozet üst üste binmiyor.
+    Kayan her ağaç, kendi `position`'ında başka bir ağaca değiyordu. Aynı
+    kontrol fixture'larda ve arşivin her haritasında da koşuyor.
+  - Okuyucunun ızgarası için eval:
+    `importedSheetsStandInARowByRowGridAboutAsWideAsItIsTallWithoutOverlapping`.
+    Sayfa artık tuvalin onun için çizdiği her şey: kutular, merkez başlığı
+    ve rozetler. Sayfalar arasında en az `sheetGap` kalıyor.
+  - Elle hesaplanmış örnekler `LayoutTests`'te ve `CanvasEditingTests`'te.
+  - `aLaterNodeIsLayeredOverAnEarlierOneAsTheHitTestAssumes` silindi.
+    `theNodeAtAPointIsTheOneDrawnLast` yeniden yazıldı. İkisi de üst üste
+    çizilen iki node'a dayanıyordu, artık böyle iki node yok.
+    `aRelationshipBetweenTwoNodesAtTheSamePlace…` aynı yerdeki iki node'a
+    dayanıyordu. Kuralı artık node'un ortasındaki kontrol noktası ve
+    uzunluğu olmayan bir eğri test ediyor.
+  - Toplu mutation run'larında ürün koduna 22 mutant uygulandı, 22'si de
+    öldü. İkisi test oracle'ının x kontrolünü ve kayma sınırını denemek
+    içindi. Script'ler scratchpad'deydi.
+- **Review (2026-12-09):** Reviewer 3 BLOCKER buldu, üçü de düzeltildi.
+  - Katlı bir node'un rozeti kendi ağacındaki bir kardeşin kutusuna
+    binebiliyordu. Örnek: alt alta dizilmiş node'lardan biri org-chart ve
+    katlı. Rozeti altına çiziliyor, alttaki kardeşin üstüne düşüyordu.
+    Yerleşim rozete yer ayırmıyordu. Artık ayırıyor. Testleri
+    `aFoldBadgeBelowANodeInAStackPushesTheNextSiblingDown` ve
+    `aFoldBadgeBesideANodeInARowPushesTheNextColumnRight`. Rastgele test bu
+    şekli neredeyse hiç üretmiyordu. Artık node'ları rastgele katlıyor, ve
+    şeklin en az bir kez çıktığını sayıyor
+    (`foldBadgesAcrossTheirSiblings`).
+  - Karar dosyası, ağacın her şeyden 5 pt uzak durduğunu yazıyordu. Kod
+    sadece değdiği şeyden 5 pt uzaklaşıyor. Karar dosyası ve kodun
+    açıklaması koda göre düzeltildi.
+  - Okuyucunun ızgarasında başlıkların ve rozetlerin sayılmasını hiçbir test
+    korumuyordu. Izgara testi bunlara bakacak şekilde değişti.
+  - İkinci tur 1 BLOCKER buldu: rozete solda ayrılan yeri hiçbir test
+    korumuyordu. `aFoldBadgeLeftOfANodeInARowWidensItsColumn` eklendi. Yeri
+    sağa çeviren mutant'ı bu test öldürdü.
+  - Rastgele testin node'ları katlayan satırını silen mutant yaşadı:
+    `foldBadgesAcrossTheirSiblings` sayacı o satır olmadan da sıfırın
+    üstünde. Rozete hiç yer ayırmayan mutant da o satır olmadan rastgele
+    testte yakalandı (seed 63, adım 134). Yani satır şekli sadece daha sık
+    üretiyor. Gerekli olduğu kanıtlanmadı.
+  - Review'ların NOTE'larından kullanıcının onayladıkları uygulandı
+    (2026-12-09):
+    - Bir node'un altındakileri dizen kodun adı `Tree` iken
+      `SubtreeLayout` oldu. Ağaç terimi `CLAUDE.md`'deki tabloya girdi.
+    - Rozetin hangi yanda duracağını artık yerleşim kaydediyor
+      (`Arrangement.badgeGrowths`), tuval onu okuyor. Önceden tuval bunu
+      `layout(of:places:)` ile ayrıca hesaplıyordu.
+    - Rastgele testteki iki sayaç artık, kayan ağaç kendi `position`'ında
+      başka bir ağacın başlığına ya da rozetine değiyorsa artıyor. O ağaç
+      kendisinden sonra çizilen bir ağaç da olabilir. O zaman kaymanın
+      sebebi o değildir. Reviewer'ın ölçümünde rozet sayacının 1299
+      artışından 40'ı böyleydi. Başlık sayacında böyle bir artış yoktu.
+      İki sayacın taban kontrolü (`> 0`) bundan etkilenmiyor: sadece
+      önce çizilen ağaçlar sayılınca da başlıkta 115, rozette 1259 artış
+      kalıyor.
+    - Izgara testi sayfalar arasındaki 120'yi elle yazıyor, ürün kodunun
+      sabitinden okumuyor.
+    - `places(sizes:)`'ın varsayılanı ve rastgele testin katlama satırı
+      olduğu gibi kaldı.
+- **Hız:**
+  - Yerleşimin 16 ms kabul testi bu makinede değişiklikten önce de sınırda.
+    Eski ve yeni kod sırayla beşer kez, aynı ölçümle koşuldu. Medyanlar:
+    eski kod 15,3–17,3 ms, yeni kod 14,5–16,4 ms. Review düzeltmelerinden
+    sonra repo'daki test tek başına üç kez koşuldu, üçünde de geçti.
+  - Tuvalin tamamı en büyük haritada (1838 node, 18 ağaç), iki kod art
+    arda ikişer kez ölçülünce: eski 29,9–30,8 ms, yeni 29,7–30,7 ms. Yeni
+    kodunki yerleşimin son iki hızlandırmasından önce ölçüldü.
+  - Canlı sürükleme (`DragPreviewCostTests`, debug), iki kod sırayla ikişer
+    kez koşuldu. Eski kodun ilk koşusu bozuk çıktı, reorder ortancası
+    595 ms. İkinci koşularda eskiye karşı yeni: pin önizlemesi 36,8'e
+    karşı 36,9 ms, reorder 37,3'e karşı 38,0 ms, 20 node'luk önizleme
+    ikisinde de 43,9 ms.
+  - Ölçen testler scratchpad'deydi.
+  - Tuvalin ve canlı sürüklemenin süreleri, rozete yer ayıran düzeltmeden
+    önce ölçüldü. Kabul testinin üç koşusu o düzeltmeden sonra.
+- **Gözle bakılan:** Taramanın çakışma bulduğu üç arşiv haritası
+  scratchpad'e kopyalanıp `CanvasExport` ile PNG'ye çizildi. Birinin sadece
+  bir bölgesine bakıldı. Bakılan yerlerde hiçbir yazı ya da kutu üst üste
+  değildi.
+- **Doğrulanmadı:**
+  - App'te elle bakılmadı. UI testleri NOTE düzeltmelerinden sonra, Mac
+    boştayken koşuldu: 74 testin 74'ü geçti (2026-12-09).
+  - Bir yazının kendi kutusundan taşması ölçülmedi. Kontroller kutulara
+    bakıyor.
 
 ## Plan sonu review (2026-12-06)
 

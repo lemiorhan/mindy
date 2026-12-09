@@ -118,15 +118,9 @@ public struct Canvas: Sendable {
     }
 
     private init(map: MindMap, looks: Looks, sizes: [NodeID: CGSize], centerTitleSizes: [NodeID: CGSize]) {
-        let arrangement = map.arrangement(sizes: sizes)
+        let arrangement = map.arrangement(sizes: sizes, centerTitleSizes: centerTitleSizes)
         let boxes = arrangement.places.reduce(into: [NodeID: CGRect]()) { boxes, place in
-            let size = sizes[place.key]!
-            boxes[place.key] = CGRect(x: place.value.x - size.width / 2, y: place.value.y - size.height / 2, width: size.width, height: size.height)
-        }
-        var centerTitles: [NodeID: CGRect] = [:]
-        for (id, size) in centerTitleSizes {
-            guard let box = boxes[id] else { continue }
-            centerTitles[id] = CGRect(x: box.midX - size.width / 2, y: box.minY - Self.centerTitleGap - size.height, width: size.width, height: size.height)
+            boxes[place.key] = Self.box(at: place.value, size: sizes[place.key]!)
         }
         var structuralLinks: [LinkID: Curve] = [:]
         var relationshipLinks: [LinkID: Curve] = [:]
@@ -153,16 +147,15 @@ public struct Canvas: Sendable {
                 )
             }
         }
-        let foldBadges = Self.foldBadges(map, boxes: boxes, arrangement: arrangement)
         self.map = map
         self.looks = looks
         self.boxes = boxes
-        self.centerTitles = centerTitles
+        centerTitles = arrangement.centerTitles
         self.structuralLinks = structuralLinks
         self.relationshipLinks = relationshipLinks
         self.arrowheads = arrowheads
         self.sourceArrowheads = sourceArrowheads
-        self.foldBadges = foldBadges
+        foldBadges = arrangement.foldBadges
         bounds = Self.bounds(boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, curves: structuralLinks, relationshipLinks)
         order = boxes.keys.sorted { $0.value < $1.value }
         downward = arrangement.downward
@@ -227,37 +220,49 @@ public struct Canvas: Sendable {
         order.last(where: { foldBadges[$0]?.frame.contains(point) == true })
     }
 
-    /// A node's targets go below it when its layout grows down, and otherwise the way
-    /// `layout(of:places:)` grows. A map grows both ways, and its badge goes right.
-    private static func foldBadges(_ map: MindMap, boxes: [NodeID: CGRect], arrangement: Arrangement) -> [NodeID: FoldBadge] {
-        let folded = map.nodes.values.filter { $0.isFolded && boxes[$0.id] != nil }
-        guard !folded.isEmpty else { return [:] }
-        let hidden = map.hiddenNodes()
-        var targets: [NodeID: [NodeID]] = [:]
-        for link in map.links where link.isStructural {
-            targets[link.source, default: []].append(link.target)
-        }
-        var badges: [NodeID: FoldBadge] = [:]
-        for node in folded {
+    static func box(at place: CGPoint, size: CGSize) -> CGRect {
+        CGRect(x: place.x - size.width / 2, y: place.y - size.height / 2, width: size.width, height: size.height)
+    }
+
+    static func centerTitleFrame(above box: CGRect, size: CGSize) -> CGRect {
+        CGRect(x: box.midX - size.width / 2, y: box.minY - centerTitleGap - size.height, width: size.width, height: size.height)
+    }
+
+    /// How many nodes each of `folded` hides, for those that hide any. Only those have a
+    /// badge.
+    static func hiddenCounts(_ folded: [NodeID], targets: [NodeID: [NodeID]], hidden: Set<NodeID>) -> [NodeID: Int] {
+        var counts: [NodeID: Int] = [:]
+        for id in folded {
             var under: Set<NodeID> = []
-            var pending = targets[node.id] ?? []
-            while let id = pending.popLast() {
-                if hidden.contains(id), under.insert(id).inserted {
-                    pending += targets[id] ?? []
+            var pending = targets[id] ?? []
+            while let next = pending.popLast() {
+                if hidden.contains(next), under.insert(next).inserted {
+                    pending += targets[next] ?? []
                 }
             }
-            guard !under.isEmpty else { continue }
-            let box = boxes[node.id]!
-            let size = CGSize(width: badgeHeight + CGFloat(String(under.count).count - 1) * badgeDigitWidth, height: badgeHeight)
-            let origin: CGPoint
-            if arrangement.downward.contains(node.id) {
-                origin = CGPoint(x: box.midX - size.width / 2, y: box.maxY + badgeGap)
-            } else if map.layout(of: node.id, places: arrangement.places).growth == .left {
-                origin = CGPoint(x: box.minX - badgeGap - size.width, y: box.midY - size.height / 2)
-            } else {
-                origin = CGPoint(x: box.maxX + badgeGap, y: box.midY - size.height / 2)
+            if !under.isEmpty {
+                counts[id] = under.count
             }
-            badges[node.id] = FoldBadge(frame: CGRect(origin: origin, size: size), hiddenCount: under.count)
+        }
+        return counts
+    }
+
+    static func badgeSize(hiding count: Int) -> CGSize {
+        CGSize(width: badgeHeight + CGFloat(String(count).count - 1) * badgeDigitWidth, height: badgeHeight)
+    }
+
+    /// The layout left room for each badge on the side its node grows to.
+    static func foldBadges(hiddenCounts: [NodeID: Int], sizes: [NodeID: CGSize], arrangement: Arrangement) -> [NodeID: FoldBadge] {
+        var badges: [NodeID: FoldBadge] = [:]
+        for (id, count) in hiddenCounts {
+            let box = Self.box(at: arrangement.places[id]!, size: sizes[id]!)
+            let size = badgeSize(hiding: count)
+            let origin = switch arrangement.badgeGrowths[id]! {
+            case .down: CGPoint(x: box.midX - size.width / 2, y: box.maxY + badgeGap)
+            case .left: CGPoint(x: box.minX - badgeGap - size.width, y: box.midY - size.height / 2)
+            case .right: CGPoint(x: box.maxX + badgeGap, y: box.midY - size.height / 2)
+            }
+            badges[id] = FoldBadge(frame: CGRect(origin: origin, size: size), hiddenCount: count)
         }
         return badges
     }

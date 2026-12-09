@@ -143,6 +143,8 @@ yazıldıkları task'ta bu adı alır.
 | Yerleşim | `Layout` |
 | Node'un yerleşimin vermediği yeri | `Node.position` |
 | Sabit node | `isPinned(_:)` |
+| Ağaç, ve ağaçların birbirinden kayması | `LaidOutTree`, `DrawnTree`, `separate` |
+| Bir node'un altındakileri dizen yerleşim | `SubtreeLayout` |
 | Katlama | `Node.isFolded` |
 | Katlamanın gizlediği node'lar | `hiddenNodes()` |
 | Katlama rozeti | `FoldBadge`, `Canvas.foldBadges` |
@@ -205,7 +207,12 @@ yazıldıkları task'ta bu adı alır.
   - Merkez node yapı link'i almaz.
 - Yapı link'i almayan her node'un, yani merkez node'un ve serbest node'un,
   `position`'ı dolu. Yerleşim bu node'ları yerleştiremez. Yerlerini düzenleme
-  komutları ya da XMind okuyucusu yazar. Okuyucu sayfaları bir ızgaraya dizer.
+  komutları ya da XMind okuyucusu yazar. Okuyucu her sayfayı kendi başına
+  yerleştirip sayfaları bir ızgaraya dizer.
+- Bir ağacın (GLOSSARY) başka bir ağaca değen çizimi yukarı ya da aşağı kayar
+  (`docs/kararlar.md`, "Yerleşim"). `places` kaymış yeri verir, `position`
+  değişmez. Kaymayı yerleşimin son adımı yapar: `MindMap+Layout.swift`'te
+  `separate`.
 - Bir node silinince, node'un kendisiyle birlikte, sadece o node katlanınca
   gizlenecek node'lar silinir. Bu eşitlik başka hiçbir node katlı değilken
   geçerli. Başka bir katlı node varsa katlama daha çok node gizleyebilir.

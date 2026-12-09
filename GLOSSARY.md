@@ -95,6 +95,14 @@ kaldırılabilir. Birden çok yapı link'i alan node her zaman sabit kalır. Sab
 taşınır ve yerleşime göre dizilmeye devam eder.
 _Kullanma_: pinned, kilitli node
 
+**Ağaç**:
+Yeri elle verilen bir node, yani bir merkez node, serbest node ya da sabit
+node, ve yerleşimin onun yanına ya da altına dizdiği node'lar. Başka bir
+ağaca değen ağaç, çizimde bütün olarak yukarı ya da aşağı kayar
+("Yerleşim", `docs/kararlar.md`). Harita bir ağaç değildir. Bir haritada
+birçok ağaç olabilir.
+_Kullanma_: grup, küme
+
 **Katlama**:
 Bir node'un yapı link'leriyle ulaşılan ve başka hiçbir açık yoldan
 ulaşılamayan node'ları gizlemek. Başka bir yoldan da ulaşılan node görünür

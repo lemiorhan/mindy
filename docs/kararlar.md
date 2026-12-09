@@ -202,6 +202,33 @@ anlamlarıyla kullanılıyor.
 - Yerleşim canlı olacak: node'lar eklenip değiştikçe kendiliğinden uygulanacak.
   Elle bir yere sürüklenen node'un sadece kendi yeri sabitlenecek.
   Kardeşlerinin arasına bırakılan node sabitlenmez ("Düzenleme").
+- Hiçbir node, yazı ya da katlama rozeti başka birinin üstüne çizilmez
+  (2026-12-09). Yazı burada node'un başlığı ve merkez başlığı.
+  - Ağaçlar sırayla çizilir. Önce merkez node'lar, sonra serbest node'lar,
+    sonra sabit node'lar. Sabit node, kaynaklarının ağaçlarından sonra gelir.
+    Aynı sıradakiler id sırasıyla çizilir.
+  - Bir ağacın çevresindeki dikdörtgen, daha önce çizilen bir kutuya, merkez
+    başlığına ya da katlama rozetine değerse, ağaç bütün olarak yukarı ya da
+    aşağı kayar. Değdiği şeylerin 5 pt ötesine geçer. Yeni yerinde başka bir
+    şeye değerse onun da 5 pt ötesine geçer. Hiçbir şeye değmeyince durur.
+    Değmediği bir şeye 5 pt'den yakın durabilir.
+  - Ağacın `position`'ı, değdiği ilk ağacınkinden yukarıdaysa ağaç yukarı,
+    değilse aşağı kayar.
+  - Kural XMind'ınki. XMind bunu sayfada "topic overlapping" kapalıyken
+    yapıyor, ve sadece serbest node'ları kaydırıyor. Mindy bu ayarı okumaz,
+    her haritada çakışmayı engeller. Mindy'de merkez node'ların ve sabit
+    node'ların ağaçları da kayar. Sadece ilk çizilen ağaç hiç kaymaz.
+  - Kayma sadece çizimde olur. Dosyadaki yer değişmez. Engel kalkınca ağaç
+    eski yerine döner. Kullanıcı karar verdi, 2026-12-09.
+  - Kaymış bir node sürüklenince yeni yeri, çizildiği yerden hesaplanır.
+    Başka bir ağacın üstüne bırakılan node, fareyi bıraktığın yerde değil,
+    kaydığı yerde durur.
+  - Katlı bir node'un rozeti, yerleşimde node'un çocuklarının duracağı yerde
+    yer kaplar. Kardeşleri onun ötesine dizilir. Bu varsayılan kullanıcıya
+    sorulmadan seçildi (2026-12-09).
+  - Merkez başlığı merkez node'dan genişse, merkezin yanındaki node'lar
+    başlığın kenarından başlar. Böylece başlık kendi ağacındaki node'lara
+    değmez. Bu varsayılan kullanıcıya sorulmadan seçildi (2026-12-09).
 
 ## Dosya
 

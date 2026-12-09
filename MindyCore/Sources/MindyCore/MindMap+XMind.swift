@@ -242,17 +242,22 @@ extension MindMap {
         return Array(nodeIDs.values)
     }
 
+    /// Every sheet starts at the same place, so each is laid out on its own: laid out
+    /// together, their trees would move apart before the grid does it.
     private mutating func arrange(_ sheets: [[NodeID]]) {
         guard !sheets.isEmpty else { return }
         var measurer = NodeMeasurer()
         let sizes = measurer.sizes(of: self)
-        let places = places(sizes: sizes)
+        let centerTitleSizes = measurer.centerTitleSizes(of: self)
         let boxes = sheets.map { ids in
-            ids.reduce(CGRect.null) { box, id in
-                guard let place = places[id] else { return box }
-                let size = sizes[id]!
-                return box.union(CGRect(x: place.x - size.width / 2, y: place.y - size.height / 2, width: size.width, height: size.height))
-            }
+            let members = Set(ids)
+            var sheet = self
+            sheet.nodes = nodes.filter { members.contains($0.key) }
+            sheet.links = links.filter { members.contains($0.source) }
+            let arrangement = sheet.arrangement(sizes: sizes, centerTitleSizes: centerTitleSizes.filter { members.contains($0.key) })
+            var box = arrangement.places.reduce(CGRect.null) { $0.union(Canvas.box(at: $1.value, size: sizes[$1.key]!)) }
+            box = arrangement.centerTitles.values.reduce(box) { $0.union($1) }
+            return arrangement.foldBadges.values.reduce(box) { $0.union($1.frame) }
         }
         let columns = Int(Double(sheets.count).squareRoot().rounded(.up))
         var columnWidths = Array(repeating: CGFloat(0), count: columns)

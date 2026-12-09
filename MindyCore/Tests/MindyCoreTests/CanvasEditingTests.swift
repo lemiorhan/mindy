@@ -64,6 +64,16 @@ struct CanvasEditingTests {
         #expect(moved.map.structuralTargets(of: free) == [a, b, c])
     }
 
+    /// The second node is drawn at y 45, clear below the first, though its position is
+    /// at y 0. Dragged 200 right, it is pinned 200 right of where it was drawn.
+    @Test func aNodeDrawnClearOfAnotherIsMovedFromWhereItWasDrawn() {
+        var map = MindMap()
+        map.addFreeNode(at: .zero)
+        let second = map.addFreeNode(at: CGPoint(x: 30, y: 0))
+        let moved = canvas(map).drop([second], offset: CGSize(width: 200, height: 0), at: CGPoint(x: 230, y: 45))
+        #expect(moved.map.nodes[second]?.position == CGPoint(x: 230, y: 45))
+    }
+
     /// a1 is laid out beside a and b1 is pinned at (500, 0), so a and b keep the boxes
     /// the three-target map gives them.
     @Test func severalDroppedNodesAreAllPinnedTheSameWayExceptOneLaidOutUnderAnother() {
