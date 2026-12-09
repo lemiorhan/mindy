@@ -37,6 +37,13 @@ xcodegen generate
   - Undo'nun maliyetini en büyük haritada ölçüp yazdıran test. Sonuçları
     `docs/plan.md`, T8'de:
     `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter UndoCostTests`
+  - Canlı sürüklemenin bir adımını en büyük haritada ölçüp yazdıran test.
+    Sonuçları `docs/plan.md`, T16'da. Release build'deki süre için sona
+    `-c release -Xswiftc -enable-testing` eklenir:
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter DragPreviewCostTests`
+  - Koyu modda kontrastını kaybeden yazıları ve link'leri sayıp yazdıran
+    test. Sonuçları `docs/plan.md`, T18'de:
+    `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter DarkModeArchiveTests`
   - En büyük haritayı PNG ve PDF olarak dışa verip süresini yazdıran test.
     Sonuçları `docs/plan.md`, T13'te:
     `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter ExportCostTests`
@@ -62,6 +69,9 @@ xcodegen generate
   okur. UI testleri app'i `-MindyLibrary <yol>` ile açar, böylece
   kullanıcının kütüphanesi testi etkilemez. Kütüphaneyi değiştirmeyen testler
   var olmayan bir dosya verir.
+- Kısayollar da aynı klasörde, `Shortcuts.json`'da durur. UI testleri onu
+  `-MindyShortcuts <yol>` ile verir. `Launch.swift` yol verilmezse her
+  açılışa ayrı, henüz olmayan bir dosya verir.
 - UI testlerinde yazı ve fare:
   - Bu Mac'te `typeText` her `i` harfini düşürüyor. Klavye düzeni
     Turkish-QWERTY-PC. Sebebin bu olduğu doğrulanmadı. Testte yazılan
@@ -149,20 +159,27 @@ yazıldıkları task'ta bu adı alır.
 | Mini harita | `Minimap` |
 | Dışa verme | `CanvasExport` |
 | Seçim | `CanvasLayer.selection`, `CanvasLayer.linkSelection` |
+| Seçim dikdörtgeni ve değdiği node'lar | `CanvasLayer.selectionRectangle`, `Canvas.nodes(in:)` |
 | Seçili kısım | `Canvas.part(from:)` |
 | Renk akışı | `ColorFlow`, `colorFlow()` |
 | Renk akışında bir node'un ya da link'in rengi | `FlowColor` |
 | Node rengi | `Node.color` |
 | Node'ların ve link'lerin çizilecek görünüşü | `looks()`, `Looks`, `NodeLook`, `LinkLook` |
 | Tema | `Theme` |
+| Koyu mod: renklerin dönüşümü, ve tuvalin koyu çizilmesi | `DarkMode`, `CanvasLayer.isDark` |
 | Bir node'un kullandığı tema | `resolvedThemes()` |
 | Bir node'un kendi seçtiği tema | `Node.ownTheme` (`ThemeID`) |
 | Bir node'un kendi seçtiği yerleşim | `Node.ownLayout` |
 | Bir node'un kullandığı yerleşim | `layout(of:places:)` |
 | Dengeli map / dengesiz map | `MapBalance.balanced` / `MapBalance.unbalanced(rightCount:)` |
 | Palet | `Palette` |
+| Ana node'ların palet rengi | `MindMap.mainNodesUsePalette` |
 | Kütüphane | `StyleLibrary` |
 | Reddedilen komutun nedeni | `EditRejection` |
+| Kısayol | `Shortcut` |
+| Komutların kısayolları: varsayılanlar ve kullanıcının verdikleri | `Shortcuts`, app'te `ShortcutSettings` |
+| Tuval komutu | `CanvasCommand` |
+| Reddedilen kısayolun nedeni | `ShortcutRejection` |
 | Node'ların o anki yerleri: yerleşimin verdiği, komutlara verilen | `places`, `places(sizes:)` |
 
 - Bir node'un yapı link'i verdiği node'ların sırası ayrı tutulmuyor. Sıra,

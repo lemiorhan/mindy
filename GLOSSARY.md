@@ -168,6 +168,10 @@ _Kullanma_: export, çıktı alma
 Tuvalde seçilen node'lar ve link'ler. Onlardan ulaşılan node'ları içermez.
 _Kullanma_: selection
 
+**Seçim dikdörtgeni**:
+Boş tuvalde fareyle sürüklenince çizilen dikdörtgen. Değdiği node'ları seçer.
+_Kullanma_: marquee, rubber band, lasso
+
 **Seçili kısım**:
 Seçili node'lar, onların yapı link'leriyle ulaşılan ve ekranda görünen
 node'lar, ve iki ucu da bunların içinde olan link'ler. Katlamanın gizlediği
@@ -178,8 +182,8 @@ _Kullanma_: alt ağaç
 
 **Renk akışı**:
 Kendi rengi olmayan bir node'un, yapı link'i aldığı node'un rengini alması.
-Akan renk node rengidir. Merkez node'dan yapı link'i alan node rengini, temanın
-paleti varsa paletten sırasına göre alır. Tema bir seviyede akışı kapatabilir,
+Akan renk node rengidir. Merkez node'dan yapı link'i alan node rengini, ana
+node'ların palet rengi açıksa paletten sırasına göre alır. Tema bir seviyede akışı kapatabilir,
 o seviyedeki node temanın rengini kullanır. Birden çok yapı link'i alan node
 renk almaz, temanın rengini kullanır. Kendi rengi olmayan bir yapı link'i
 ucundaki node'un rengini alır, ilişki link'i ise temanın rengini.
@@ -201,6 +205,17 @@ seçmiş node'un temasını kullanır. Böyle bir node yoksa, ya da birden çok 
 ve farklı temalar seçmişlerse, haritanın varsayılan temasını kullanır.
 _Kullanma_: skin, stil şablonu
 
+**Ana node'ların palet rengi**:
+Haritanın, ana node'ların rengini paletten sırayla alıp almadığını söyleyen
+ayarı. Ayarı olmayan haritada, temanın paleti varsa açık sayılır.
+_Kullanma_: renkli dallar, multi-color branches
+
+**Koyu mod**:
+macOS koyu görünümdeyken tuvalin çizildiği renkler. Haritanın renkleri
+değişmez, sadece çizim değişir. Açık tuvalli haritada gri tonlar döner,
+canlı renkler kalır.
+_Kullanma_: dark mode, gece modu
+
 **Palet**:
 Adı olan bir renk listesi. Renk seçerken kısayol olarak önüne gelir. Temalar
 ana node renklerini bağlı oldukları paletten alır.
@@ -210,3 +225,13 @@ _Kullanma_: renk teması, color theme
 Uygulamada kayıtlı paletlerin ve temaların bütünü. Haritalardan ayrı durur.
 Bir harita, kullandığı tema ve paletlerin kopyasını kendi içinde taşır.
 _Kullanma_: library, şablon deposu
+
+**Kısayol**:
+Bir komutu çalıştıran tuş, modifier'larıyla birlikte. Komutlar menü
+komutları ve tuval komutları. Kullanıcı Settings penceresinde değiştirir.
+_Kullanma_: key binding, hotkey, tuş ataması
+
+**Tuval komutu**:
+Menüde olmayan, tuvalin kendisinin çalıştırdığı komut: Add Node, Add Sibling
+Node, Delete Node.
+_Kullanma_: canvas key

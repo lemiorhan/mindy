@@ -48,6 +48,52 @@ struct CanvasEditingTests {
         #expect(canvas.reorderSlot(for: free, at: CGPoint(x: 132, y: -25)) == nil)
     }
 
+    /// c's box is from y 30 to 70, so its middle is (132, 50).
+    @Test func oneDroppedNodeTakesTheGapItIsOverAndElsewhereIsPinnedWhereItWasDropped() {
+        let (map, free, a, b, c) = freeNodeWithThreeTargets()
+        let canvas = canvas(map)
+
+        let reordered = canvas.drop([c], offset: CGSize(width: 0, height: -80), at: CGPoint(x: 132, y: -30))
+        #expect(reordered.actionName == "Reorder")
+        #expect(reordered.map.structuralTargets(of: free) == [a, c, b])
+        #expect(reordered.map.nodes[c]?.position == nil)
+
+        let moved = canvas.drop([c], offset: CGSize(width: 268, height: 350), at: CGPoint(x: 400, y: 400))
+        #expect(moved.actionName == "Move")
+        #expect(moved.map.nodes[c]?.position == CGPoint(x: 400, y: 400))
+        #expect(moved.map.structuralTargets(of: free) == [a, b, c])
+    }
+
+    /// a1 is laid out beside a and b1 is pinned at (500, 0), so a and b keep the boxes
+    /// the three-target map gives them.
+    @Test func severalDroppedNodesAreAllPinnedTheSameWayExceptOneLaidOutUnderAnother() {
+        var (map, free, a, b, c) = freeNodeWithThreeTargets()
+        let a1 = map.tab(from: a)
+        let b1 = map.tab(from: b)
+        map.pin(b1, at: CGPoint(x: 500, y: 0))
+        let canvas = canvas(map)
+        #expect(canvas.boxes[a] == CGRect(x: 82, y: -70, width: 100, height: 40))
+        #expect(canvas.boxes[b] == CGRect(x: 82, y: -20, width: 100, height: 40))
+        let offset = CGSize(width: 10, height: 20)
+
+        let underA = canvas.drop([a, a1, b1], offset: offset, at: CGPoint(x: 1000, y: 1000))
+        #expect(underA.actionName == "Move")
+        #expect(underA.map.nodes[a]?.position == CGPoint(x: 142, y: -30))
+        #expect(underA.map.nodes[a1]?.position == nil)
+        #expect(underA.map.nodes[b1]?.position == CGPoint(x: 510, y: 20))
+        #expect(underA.map.nodes[b]?.position == nil)
+        #expect(underA.map.nodes[free]?.position == .zero)
+
+        let pinnedUnderB = canvas.drop([b, b1], offset: offset, at: CGPoint(x: 1000, y: 1000))
+        #expect(pinnedUnderB.map.nodes[b]?.position == CGPoint(x: 142, y: 20))
+        #expect(pinnedUnderB.map.nodes[b1]?.position == CGPoint(x: 510, y: 20))
+
+        let overAGap = canvas.drop([a, c], offset: offset, at: CGPoint(x: 132, y: 0))
+        #expect(overAGap.actionName == "Move")
+        #expect(overAGap.map.structuralTargets(of: free) == [a, b, c])
+        #expect(overAGap.map.nodes[c]?.position == CGPoint(x: 142, y: 70))
+    }
+
     @Test func droppingIntoASlotPutsTheNodeWhereTheLineIs() {
         let (map, free, a, b, c) = freeNodeWithThreeTargets()
         let canvas = canvas(map)

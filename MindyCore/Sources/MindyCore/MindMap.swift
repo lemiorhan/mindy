@@ -192,6 +192,8 @@ public struct MindMap: Equatable, Sendable {
     public internal(set) var defaultTheme = Theme.mindy.id
     /// Chosen by hand instead of the default theme's background.
     public internal(set) var background: RGBAColor?
+    /// Nil leaves it to the theme: main nodes take palette colors when it has a palette.
+    public internal(set) var mainNodesUsePalette: Bool?
     private var lastID = 0
 
     public init() {}

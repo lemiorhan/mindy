@@ -98,12 +98,19 @@ extension MindMap {
         return style
     }
 
+    /// A theme without a palette is asked for a palette color only when the map's
+    /// setting asks for one, and Mindy's palette stands in.
+    static func paletteColor(_ index: Int, of theme: Theme) -> RGBAColor {
+        let colors = theme.palette.flatMap { $0.colors.isEmpty ? nil : $0.colors } ?? Theme.mindy.palette!.colors
+        return colors[index % colors.count]
+    }
+
     static func color(_ flow: FlowColor, in theme: Theme) -> RGBAColor {
         switch flow {
         case .own(let color):
             color
         case .palette(let index):
-            theme.palette.flatMap { $0.colors.isEmpty ? nil : $0.colors[index % $0.colors.count] } ?? theme.main.color
+            Self.paletteColor(index, of: theme)
         case .theme(let level):
             theme[level].color
         case .relationship:

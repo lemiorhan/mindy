@@ -137,9 +137,6 @@ struct CanvasLayerUpdateTests {
                 }
                 layer.selection = Set(map.nodes.keys.filter { _ in rng.below(4) == 0 })
                 layer.linkSelection = Set(map.links.map(\.id).filter { _ in rng.below(4) == 0 })
-                if let id = rng.pick(Array(map.nodes.keys)), rng.below(4) == 0 {
-                    layer.dragged = (id, CGSize(width: 30, height: -20))
-                }
                 layer.editing = rng.pick(Array(map.nodes.keys))
                 let canvas = freshCanvas(map, &measurer)
                 layer.update(to: canvas)
@@ -218,36 +215,6 @@ struct CanvasLayerUpdateTests {
         let area = try #require(layer.textArea(of: free)?.frame)
         #expect(area.minX == box.minX + 14 + 20 + 4)
         #expect(area.width == box.width - 2 * 14 - 20 - 4)
-    }
-
-    @Test func aDraggedNodeAndItsSelectionRingMoveUntilTheDragEnds() throws {
-        var map = MindMap()
-        let free = map.addFreeNode(at: .zero)
-        let other = map.addFreeNode(at: CGPoint(x: 0, y: 300))
-        var measurer = NodeMeasurer()
-        let layer = CanvasLayer(canvas: freshCanvas(map, &measurer))
-        layer.selection = [free]
-        let box = try #require(layer.nodeLayers[free]?.frame)
-        let ring = try #require(layer.selectionLayer.path?.boundingBoxOfPath)
-        let otherBox = try #require(layer.nodeLayers[other]?.frame)
-
-        layer.dragged = (free, CGSize(width: 40, height: -15))
-        #expect(layer.nodeLayers[free]?.frame == box.offsetBy(dx: 40, dy: -15))
-        #expect(layer.selectionLayer.path?.boundingBoxOfPath == ring.offsetBy(dx: 40, dy: -15))
-        #expect(layer.nodeLayers[other]?.frame == otherBox)
-
-        layer.dragged = (other, CGSize(width: 5, height: 5))
-        #expect(layer.nodeLayers[free]?.frame == box)
-        #expect(layer.nodeLayers[other]?.frame == otherBox.offsetBy(dx: 5, dy: 5))
-
-        layer.dragged = nil
-        #expect(layer.nodeLayers[other]?.frame == otherBox)
-
-        layer.dragged = (free, CGSize(width: 40, height: -15))
-        layer.update(to: freshCanvas(map, &measurer))
-        #expect(layer.dragged == nil)
-        #expect(layer.nodeLayers[free]?.frame == box)
-        #expect(layer.selectionLayer.path?.boundingBoxOfPath == ring)
     }
 
     @Test func aSelectedLinkIsDrawnOverInTheSelectionColor() throws {

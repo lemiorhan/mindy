@@ -1287,6 +1287,309 @@ Kullanıcı bunları seçmedi:
   - panel butonlarının kenar çubuğunu ve özellik panelini açıp kapaması;
   - sağ tık menüsünde "Customize Toolbar…" olması.
 
+## İkinci tur (2026-12-09)
+
+Kararlar `docs/kararlar.md`'de, "İkinci turun özellikleri" altında. Sıra:
+önce fareyle ilgili iki task (aynı mouse handler'larına dokunuyorlar), sonra
+renkle ilgili iki task (aynı renkleri çiziyorlar), en son kısayollar.
+
+Varsayım denetimi 2026-12-09'da koştu: 21 iddia koda karşı kontrol edildi,
+biri yanlıştı ve düzeltildi (özellik paneli `looks()`'u değil `canvas.looks`'u
+okuyor). Esc'in sürükleme sırasında tuvale ulaştığı, ve görünüşün bir launch
+argümanıyla sabitlenebildiği burada doğrulanamadı; çalıştırınca görülecek.
+
+Her task'ın mantığı `MindyCore`'da durur, böylece mutant'ları `swift test`
+ile koşar. Her task'ta tek bir ince UI eval olur, çünkü her UI mutant'ı Mac'in
+boşta olmasını bekliyor. Review bir kez, T19'dan sonra koşar.
+
+### T15. Seçim dikdörtgeni
+
+- **Arayüz:** `Canvas.nodes(in:)`: bir dikdörtgenin değdiği, ekranda görünen
+  node'lar. `CanvasLayer.selectionRectangle`: çizilen dikdörtgen, yoksa nil.
+- `EVAL test=e2e: boş tuvalde iki node'un üstünden sürüklenen dikdörtgen
+  ikisini de seçiyor, Shift'le sürüklenen dikdörtgen seçime ekliyor`
+- `mouseDown` boş tuvalde bugün seçimi temizliyor ve `drag` nil kalıyor.
+  Sürükleme eşiği (`dragThreshold`) geçilmeden bırakılırsa bu davranış
+  aynen kalır. Boş tuvale çift tıklayıp serbest node açmak da kalır; editing
+  testleri onunla başlıyor.
+- Dikdörtgen sürüklenirken seçim canlı değişir. Shift'le başlayan
+  dikdörtgenin seçimi, başladığı andaki seçim artı dikdörtgenin değdikleri.
+- Esc dikdörtgeni iptal eder, seçim başladığı andaki haline döner.
+- Dikdörtgen tuvalin kenarına gelince tuval kayar (`autoscroll(with:)`).
+
+- İlk adım bir deneme: Shift basılıyken `click(forDuration:thenDragTo:)`
+  bu Mac'te app'e Shift'li bir sürükleme gönderiyor mu? Göndermiyorsa
+  EVAL'in Shift kısmı elle denenir.
+
+Kabul kriterleri:
+
+- `nodes(in:)` katlamanın gizlediği node'ları döndürmez, ve kutusuna kısmen
+  değen node'u döndürür.
+- Hareketsiz tıklama bugünkü testlerin hepsinde aynen davranır (bütün UI
+  suite).
+
+### T16. Canlı sürükleme ve birden çok node'u sürüklemek
+
+- **Arayüz:** `Canvas.drop(_:offset:at:)`: sürüklenen node'lar, sürüklemenin
+  başladığı yerden uzaklık ve farenin yeri verilince, bırakılsa haritanın ne
+  olacağını ve komutun adını ("Reorder" ya da "Move") döndürür. Önizleme de
+  bırakma da bu fonksiyonu, sürüklemenin başladığı andaki tuvalde çağırır.
+- `edit(_:)` haritayı `canvas.map`'ten alıyor ve değişmeyen haritayı
+  kaydetmiyor. Sürüklerken `canvas` önizleme olduğu için, bırakınca önce
+  başlangıçtaki tuvale dönülür, sonra `edit(_:)` çağrılır.
+- `EVAL test=model: drop(_:offset:at:)'in döndürdüğü harita, bugünkü
+  mouseUp'ın yaptığı reorder ve pin'le aynı; birden çok node'da her
+  taşınan node aynı miktar gidiyor`
+- `EVAL test=e2e: seçili iki node'dan birini sürüklemek ikisini de taşıyor,
+  tek geri alma ikisini de geri getiriyor`
+- Sıra çizgisi ve bırakılan yer, sürükleme başladığı andaki tuvalden
+  hesaplanır, gösterilen önizlemeden değil. Önizleme kardeşleri kaydırdığı
+  için, gösterilenden hesaplamak çizgiyi her harekette yer değiştirtir.
+- Önizleme `show(_:)`'tan geçmez, çünkü o sürüklemeyi bitiriyor. Geri alma
+  adımı da eklemez. Bırakınca `edit(_:)` tek adım ekler. Esc tuvali
+  sürüklemenin başladığı andaki haritaya döndürür.
+- Hangi node'lar taşınır:
+  - Tek node sürüklenince bugünkü gibi: sıra çizgisi varsa reorder, yoksa pin.
+  - Seçili bir node sürüklenince seçimin hepsi gelir. Yeri yerleşimden gelen
+    ve yapı link'leriyle yukarı çıkınca, araya sabit bir node girmeden seçili
+    başka bir node'a varılan node kendi başına taşınmaz; altında durduğu
+    node'la gelir. Öteki her seçili node bırakıldığı yere sabitlenir
+    (`pin(_:at:)`). Sabit bir node'un yeri mutlak olduğu için, seçili sabit
+    bir alt node da kendi başına taşınır.
+  - Birden çok node taşınırken sıra çizgisi çıkmaz.
+- Seçili bir node'a düz tıklamak bugün seçimi o node'a indiriyor. Bu,
+  mouseDown'dan mouseUp'a kayar: sürüklemeden bırakılırsa seçim o node'a
+  iner, sürüklenirse seçim kalır. Finder böyle davranıyor.
+- `content.dragged` (sadece sürüklenen node'un kaydırılması) kaldırılır;
+  önizleme bütün tuvali yeniden kurar.
+- Maliyet, `DragPreviewCostTests` (2026-12-09). En büyük haritada (1838
+  node) en çok node'u olan merkezin en çok node'u olan ana node'u
+  sürükleniyor. Her koşu 21 adımı ölçüyor, ikişer koşu:
+  - debug build'de pin önizlemesinin ortancası 38 ve 39 ms, reorder'ınki 41
+    ve 39 ms.
+  - release build'de (`swift test -c release -Xswiftc -enable-testing`)
+    pin'in ortancası 10 ve 9 ms, reorder'ınki 10 ve 10 ms. En yavaş adım
+    12 ms.
+  - İlk ölçümde test merkezi `nodes`'un sırasına göre seçiyordu, ve bu sıra
+    her koşuda değişiyor. O koşular release'te 12–19 ms ortanca, 33–44 ms en
+    yavaş vermişti. Kullanıcıya bu rakamlar söylendi ve kullanıcı canlı
+    önizlemeyle devam etmeyi seçti.
+  - Önizleme her mouseDragged'da kurulur. macOS aradaki hareketleri
+    birleştirdiği için gecikme birikmez.
+- Önizlemede sıra çizgisi çizilmez. Kardeşlerin açtığı boşluk, node'un
+  nereye gireceğini zaten gösteriyor, ve çizgi başlangıçtaki tuvalden
+  hesaplandığı için kaymış kardeşlerin arasında yanlış yerde dururdu.
+  Boşluğa nişan almanın rahat olup olmadığı elle denenir.
+- Önizleme tuvali büyütebilir; bırakmadan önce bu hiç olmuyordu.
+  `fitFrame` büyürken scroll'u kaydırarak görüneni yerinde tutuyor, yani
+  farenin altındaki tuval noktası değişmemeli. Sola ve yukarı büyürken elle
+  denenir.
+- Birden çok node'da her node için bir `pin(_:at:)` çağrılıyor, ve her biri
+  `unbalancedMaps()` ile `keepSides` koşuyor. `DragPreviewCostTests`'te 20
+  ana node'luk önizleme release build'de iki koşuda 9,8 ms ortanca, en
+  yavaşı 10,6 ms ölçüldü (2026-12-09); tek node'unkiyle aynı.
+- Ölçülen 9–10 ms pencere olmadan, sadece komut, tuval ve katman
+  güncellemesi. Elle deneme release build'le yapılır, çünkü debug'da adım
+  38 ms.
+- macOS'un aradaki fare hareketlerini birleştirdiği doğrulanmadı.
+- Canlı kısım UI testinde görülemiyor: bu Mac'te çalışan tek sürükleme
+  çağrısı (`click(forDuration:thenDragTo:)`) basıp, sürükleyip, bırakıyor,
+  ve test arada bir şey okuyamıyor. Canlı kısım elle denenir. Bunu
+  değiştirecek bir yol bulunursa (ör. basılıyken frame okumak) önce denenir.
+
+Kabul kriterleri:
+
+- Önizlemenin son hali ile bırakınca kaydedilen harita aynı (model testi).
+- Bir node'u kardeşlerinin arasına sürükleyip bırakmak bugünkü gibi reorder
+  yapıyor (mevcut UI testleri).
+- Elle: sürüklerken node'un altındakiler ve link'ler canlı geliyor, sıra
+  çizgisindeyken kardeşler yer açıyor, Esc her şeyi geri koyuyor.
+
+### T17. Ana node'ların palet rengi
+
+- **Arayüz:** `MindMap.mainNodesUsePalette: Bool?`. nil bugünkü davranış:
+  temanın paleti varsa renk paletten gelir. true: temanın paleti, yoksa
+  `Theme.mindy`'nin paleti. false: temanın ana node rengi.
+- Ayar haritanın kendi alanı, tema kopyasında değil. `StyleLibrary`'nin
+  `changes(for:)` fonksiyonu temaları bütün olarak karşılaştırıyor; ayar
+  temada dursaydı, kütüphanedeki tema her açılışta "değişmiş" görünürdü.
+- `colorFlow` sadece `.palette(index)` üretiyor, ve onu
+  `MindMap+Looks.swift`'te `color(_:in:)` node'un temasına göre çözüyor
+  (2026-12-09'da `grep -rn "\.palette("` iki yer buldu). Mindy'nin paletine
+  düşmek o çözümde olur.
+- Özellik panelinde, Map bölümünde bir checkbox: "Color Main Nodes from
+  Palette". Değiştirmek bir geri alma adımı. Ayar nil iken checkbox,
+  haritanın varsayılan temasının paleti varsa işaretli görünür. Merkez
+  node'lar farklı temalar seçmişse de buna bakılır.
+- .mindy formatına isteğe bağlı bir alan eklenir. Alanı olmayan dosya nil
+  okunur. XMind içe aktarma nil bırakır.
+- `EVAL test=model: aynı harita üç değerde üç farklı renk akışı veriyor;
+  alanı olmayan .mindy dosyası ve XMind fixture'ları bugünkü renkleri
+  veriyor`
+- `EVAL test=e2e: checkbox'ı açıp kaydetmek, yeniden açılan dosyada ana
+  node'ları paletin renklerinde gösteriyor`
+
+### T18. Koyu mod
+
+- **Arayüz:** `RGBAColor.inDarkMode(over:)` ya da benzeri tek bir dönüşüm, ve
+  `CanvasLayer`'ın görünüş parametresi. Adı yazıldığı turda "Kod isimleri"
+  tablosuna girer.
+- Dönüşüm `canvas.looks`'ta değil, çizimde olur. `CanvasExport` aynı tuvalden
+  kuruluyor ve dışa verme açık kalıyor. Özellik paneli de `canvas.looks`'tan
+  okuyor ve dosyadaki rengi gösteriyor.
+- Kural:
+  - Gri tonlar döner, canlı renkler kalır. Eşik bir knob.
+  - Yazının rengi, üstünde durduğu renk dönüyorsa döner. Canlı bir dolgunun
+    üstündeki beyaz yazı beyaz kalır.
+  - Başlık editörü koyu modda dönüşmüş renkleri gösterir. `editedRuns` bir
+    run'ın rengini editörün rengiyle karşılaştırıp, eşitse "kendi rengi yok"
+    sayıyor. Koyu modda karşılaştırma ekranda gösterilen renklerle yapılır,
+    ve kendi rengi olan run'ın rengi, editör doldurulurken tutulan bir
+    tabloyla dosyadaki rengine çevrilir. NSColor'dan geçen float renk aynen
+    geri gelmeyebilir, o yüzden ters dönüşüm hesaplanmaz.
+  - Bir gri, açıklığı L ise 0,12 + 0,8 × (1 − L) açıklığa döner. Beyaz 0,12
+    griye (tam siyaha değil), siyah 0,92 griye döner. Knob'lar
+    `DarkMode.darkest` ve `DarkMode.lightest`; gri eşiği
+    `DarkMode.grayChroma`.
+  - Sadece tuvali açık gri ya da beyaz olan harita döner
+    (`DarkMode.turns(canvas:)`). Bu kural ölçümden sonra eklendi, aşağıda.
+- Dönüşmesi gereken yerler, 2026-12-09'daki grep'le
+  (`grep -n "NSColor(\|CGColor(\|\.white\|\.black"`):
+  - `CanvasLayer`: node, link, katlama rozeti, merkez başlığı.
+  - `CanvasView`: `updateLayer`, `showBackground`, ve editörün yazı ve
+    imleç renkleri.
+  - `MinimapView` (`SidebarViewController.swift`): arka plan ve kutular.
+  - `NodeMeasurer`'ın varsayılan siyah çizgisi.
+  - Başlığın run'larının renkleri (`TextFormat`). Grep sadece sabit renkleri
+    buldu; bunlar haritadan geliyor.
+  - Seçim rengi ve marker'ların mürekkebi dönmez.
+- macOS'un görünüşü değişince (`viewDidChangeEffectiveAppearance`) tuval ve
+  mini harita yeniden çizilir. Önbellekteki yazı resimleri de yeniden
+  çizilir; bu elle ve testle doğrulanır.
+- UI testleri görünüşü `Launch.swift`'te sabitler. Bir sistem varsayılanına
+  güvenilmez: app'in kendi argümanı (`-MindyAppearance`) `NSApp.appearance`'ı
+  ayarlar, `-MindyLibrary` gibi. Çalıştığı koşarak doğrulanır.
+- UI testinde tuvalin rengini okumanın bir örneği yok. Tuval elementinin
+  `screenshot()`'ından bir piksel okunur; önce denenir.
+- Eşiğin değeri `kararlar.md`'ye yazılmadan önce ölçülür: arşivdeki
+  temalarda, dönüşümden sonra yazısıyla arka planı arasındaki kontrastı
+  düşen çiftler sayılır. Aranan durum, dönen bir arka planın üstündeki koyu
+  ve canlı yazı.
+- Ölçüm (2026-12-09, `DarkModeArchiveTests`, yeni formatlı 104 harita). Yazı
+  3, link 1,5 kontrastı ışıkta geçip koyuda geçemiyorsa sayıldı:
+  - İlk kuralla, her harita dönerken: 29.589 yazının 4'ü, 29.175 link'in
+    8.682'si. En sık 12 renk çifti 8.648 link'i kapsıyor, ve hepsinin tuvali
+    koyu gri (en çok #333333): koyu gri tuval açık griye dönüyordu. Kalan 34
+    link'in tuvaline bakılmadı.
+  - `turns(canvas:)` eklendikten sonra: 104 haritanın 60'ı dönüyor, onlarda
+    12.089 yazının ve 11.901 link'in hiçbiri kaybolmuyor. Dönen haritalarda
+    dönüşüm iki koşuda aynı, yani ilk koşuda kaybolanların hepsi dönmeyen 44
+    haritadaydı. Bu 44 harita koyu modda olduğu gibi çiziliyor.
+  - Kapı tek yerde: `CanvasLayer.drawsDark`. Tuvalin arka planı, başlık
+    editörü ve mini harita onu okuyor.
+- `EVAL test=model: dönüşüm gri tonları döndürüyor, canlıları bırakıyor;
+  yazı, üstünde durduğu renk dönünce dönüyor; koyu tuvalli harita olduğu
+  gibi kalıyor; editör dosyadaki rengi geri okuyor (DarkModeTests)`
+- `EVAL test=e2e: görünüşü koyu sabitlenmiş app'te tuvalin arka planı koyu,
+  açıkta açık`
+
+### T19. Değiştirilebilir kısayollar
+
+- **Arayüz:** `MindyCore`'da kısayol tablosu: her komutun kimliği, varsayılan
+  kısayolu ve kullanıcının verdiği kısayol. Çakışma kuralları da orada.
+  Adları yazıldığı turda "Kod isimleri" tablosuna girer.
+- Komutların listesi çalışan app'in menüsünden çıkarılır, elle yazılmaz:
+  menüde action'ı olan her item (AppKit'in Format menüsündeki font
+  item'ları dahil), ve tuval tuşları. Open Recent ve pencere listesi gibi
+  kendiliğinden değişen item'lar hariç. `Mindy/`'nin unit test target'ı yok,
+  ve kaynak taramak AppKit'in çalışırken eklediği item'ları görmez. O yüzden
+  Settings tablosunu menü çubuğuyla karşılaştıran bir UI testi kümeyi
+  pinler, bir taban testiyle (floor).
+- Tuval tuşları `CanvasView.keyDown`'da `interpretKeyEvents`'e gidiyor, ve
+  hem `CanvasView`'ın override'larında hem de başlık editörünün
+  `doCommandBy` switch'inde ele alınıyor. Kullanıcının verdiği kısayol
+  `keyDown`'da, `interpretKeyEvents`'ten önce eşlenir.
+- Bir komutun kimliği action selector'ı. Aynı selector'ı paylaşan item'larda
+  tag ya da represented object eklenir. Kimliklerin tekliğini tarama testi
+  pinler.
+- Esc değiştirilemez. Bunu kullanıcı seçmedi.
+- Çakışma kuralları, bu session'da ölçülenleri taşır:
+  - Aynı tuş iki komuta verilemez. Menüde önce gelen menü, kapalı olsa bile
+    tuşu alıyor (T14).
+  - ⌘ ya da ⌃ olmadan basılan yazı tuşu verilemez. Tuvalde yazı tuşu
+    başlık yazmaya başlıyor. ⌥ ile basılan yazı tuşu da verilemez: Turkish
+    Q'da ⌥ ile bazı tuşlar karakter yazıyor (⌥Q "@" yazıyor olabilir;
+    denenir), ve o tuş menüye verilirse yazı alanlarında yazılamaz.
+  - Tab, Return ve Delete tek başına sadece tuval komutlarına verilebilir.
+    Bir menü item'ına verilirse her yazı alanından o tuşu alır.
+  - Çakışma kontrolü çalışan menüyü okur, macOS'un eklediği item'lar dahil.
+- Kayıt biçimi bir denemeyle seçilir: Turkish Q'da ⌘⇧4 ("+") ve ⌘= kaydedicide
+  hangi karakteri ve modifier'ı veriyor. ⌘+ elle çalıştı (2026-12-09), yani
+  NSMenuItem'ın karakter tabanlı eşleşmesi burada doğru çalışıyor.
+- Deneme (2026-12-09). Her tuş için bir `CGEvent`'ten `NSEvent` yapıldı, ekrana
+  gönderilmedi, `charactersIgnoringModifiers` okundu:
+  - ⌘⇧4 "+", ⌘⇧0 "=" veriyor. Shift karakterin içinde. `Shortcut.key` bu
+    karakter, ve Shift'i modifier'lardan düşürür.
+  - ⌥ ve ⌃ karakteri değiştirmiyor: ⌥Q "q" veriyor, yazdığı karakter "@".
+  - Delete U+007F, ⌦ U+F728, ⇧Tab U+0019, keypad Enter U+0003 veriyor.
+    NSMenuItem ise Delete için 0x08, ⌦ için 0x7F istiyor (Apple'ın
+    `keyEquivalent` dökümanı). Çeviri `Shortcut.menuKey`'de.
+- Bir menü item'ının kimliği `identifier`'ına da yazılır. UI testi menü
+  çubuğunu accessibility ile okur ve kimlikleri karşılaştırır, başlıkları
+  değil: AppKit bazı başlıkları çalışırken değiştiriyor (Undo ‹işlem›, Hide
+  Sidebar). Marker item'larının kimliği marker'ın id'sini taşır,
+  `Marker.all`'daki sırasını değil.
+- Accessibility, kimliği olmayan bir item'ı action'ının adıyla veriyor. Yani
+  kimlik, item'ı Mindy'nin yaptığını göstermiyor. macOS açılışta 12 item
+  ekliyor (2026-12-09): Open Recent, Close All, Quit and Keep Windows,
+  AutoFill'in üç item'ı, Dictation, Emoji & Symbols, iki tab item'ı ve Enter
+  Full Screen. Bunlar komut değil. Kısayolları sadece bir komuta verilmekten
+  korunur. UI testi bunları `addedByMacOS` listesinde adıyla tutar.
+- Varsayılanların birbirinden farklı olduğunu app açılırken bir kontrol
+  yapar. İlk koşuda Copy ile Show Colors'ı yakaladı: AppKit'in Show Colors
+  item'ı ⇧'i büyük harfle değil maskeyle veriyor ("c" ve ⌘⇧, 2026-12-09'da
+  okundu). `Shortcut(menuKey:modifiers:)` bunu büyük harfe çevirir.
+  Kontrol debug build'de `assert`'tür. Release build'de durmaz:
+  `Shortcuts.firstKeepsEachDefault(_:)` sonraki komutun varsayılanını boşaltır
+  (`docs/kararlar.md`, kullanıcı seçti).
+- Açık kalan (NOTE): ⌘ ya da ⌥ ile ok tuşları ve Delete bir menü komutuna
+  verilebiliyor. Verilirse yazı alanları satır ve kelime atlamayı kaybeder.
+  Kullanıcıya sorulacak.
+- Kısayollar `~/Library/Application Support/Mindy/Shortcuts.json`'da durur.
+  UI testleri `Launch.swift`'te kendi dosyalarını verir, kütüphanede olduğu
+  gibi. Böylece bir test kullanıcının kısayollarını değiştirmez, kullanıcının
+  kısayolları da testi bozmaz.
+- Settings penceresi (⌘,) app menüsünde. Bir tablo: komut ve kısayol.
+  Kısayola tıklayınca kaydedici açılır. "Restore Default" ve "Restore All
+  Defaults".
+- Testlerde sadece `typeKey`'in bu Mac'te gönderebildiği tuşlar kullanılır:
+  ⌘− ve ⌘0 evet, ⌘+ hayır, `i` hiç.
+- `EVAL test=model: tablo çakışan ve yazı tuşu olan kısayolu reddediyor;
+  kaydedilen dosya aynen geri okunuyor`
+- `EVAL test=e2e: Zoom Out'a verilen yeni kısayol tuvali küçültüyor, eski
+  ⌘− artık küçültmüyor, ve app yeniden açılınca yeni kısayol duruyor`
+- `EVAL test=e2e: Add Node'a verilen yeni kısayol tuvalde ve başlık
+  yazılırken node ekliyor, Tab artık eklemiyor (ShortcutTests)`
+
+### İkinci turun review'u (2026-12-09)
+
+- Review'ün istediği UI testleri yazıldı. Kullanıcı 2026-12-09'da bunları
+  mutant'la kanıtlamamayı seçti, çünkü her UI mutant'ı bir build ve boş bir
+  Mac istiyor.
+- Şunların testi yok. Kullanıcı 2026-12-09'da bunlara elle bakılmasını
+  seçti:
+  - Sürüklerken canlı önizleme, ve sürükleme ya da seçim dikdörtgeni
+    sırasında Esc. XCUITest sürüklemeyi tek bir çağrıda yapıyor, ortasında
+    tuşa basamıyor.
+  - App açıkken macOS'un görünümü koyu ya da açık moda geçince tuvalin
+    değişmesi. Test bunu ancak Mac'in ayarını değiştirerek yapabilir.
+  - Release build'de varsayılan kısayolu çakışan menü item'ının kısayolunun
+    boşalması. Kuralı `aDefaultAnEarlierCommandAlsoHasIsLeftEmpty`
+    pinliyor. App'teki bağlantısını hiçbir test görmüyor, çünkü debug
+    build'de çakışma yok. Çakışan iki tuval komutuyla yapılan bir Release
+    build açıldı ve kapanmadı. Bu, menü item'ının kısayolunun boşaldığını
+    göstermiyor.
+
 ## Plan sonu review (2026-12-06)
 
 T1–T13'ün tamamına üç reviewer baktı. Biri modele, formatlara ve içe

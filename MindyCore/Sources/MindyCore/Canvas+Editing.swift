@@ -24,6 +24,40 @@ extension Canvas {
         boxes.mapValues { CGPoint(x: $0.midX, y: $0.midY) }
     }
 
+    /// The map once `dragged` is dropped `offset` away from where the drag started, with
+    /// the pointer at `point`, and the name of the command that does it.
+    ///
+    /// One node dropped between the nodes a source stacks takes that place in its order;
+    /// anywhere else it is pinned where it was dropped. Several nodes are all pinned the
+    /// same `offset` away, except a node the layout places under another dragged node,
+    /// which comes along with that node.
+    public func drop(_ dragged: Set<NodeID>, offset: CGSize, at point: CGPoint) -> (map: MindMap, actionName: String) {
+        var map = map
+        if dragged.count == 1, let node = dragged.first, let slot = reorderSlot(for: node, at: point) {
+            map.reorder(node, under: slot.source, to: slot.index, rightCount: slot.rightCount)
+            return (map, "Reorder")
+        }
+        for id in dragged where !comesAlong(id, with: dragged) {
+            let box = boxes[id]!
+            map.pin(id, at: CGPoint(x: box.midX + offset.width, y: box.midY + offset.height))
+        }
+        return (map, "Move")
+    }
+
+    /// Only a node with no `position` of its own is placed by the layout, and such a node
+    /// receives exactly one structural link.
+    private func comesAlong(_ id: NodeID, with dragged: Set<NodeID>) -> Bool {
+        var current = id
+        while map.nodes[current]!.position == nil {
+            let source = map.structuralSources(of: current)[0]
+            if dragged.contains(source) {
+                return true
+            }
+            current = source
+        }
+        return false
+    }
+
     /// How many of the targets the layout stacks around `id` stand on its right.
     public func rightCount(of id: NodeID) -> Int {
         let middle = boxes[id]!.midX

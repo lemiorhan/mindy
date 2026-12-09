@@ -106,6 +106,30 @@ final class InspectorTests: XCTestCase {
         }
     }
 
+    /// The contract's theme has a palette whose first color is #0066CC, and a main level
+    /// whose color is the gray (0.3, 0.3, 0.3).
+    @MainActor
+    func testTurningOffPaletteColorsGivesMainNodesTheThemesColorIsSavedAndUndone() throws {
+        let file = try map(mainFill: color(0x12, 0xAB, 0x34))
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file, library: try library(themes: []))
+        select("Task", in: canvas)
+        let checkbox = app.checkBoxes["mainNodesUsePalette"]
+        XCTAssertEqual(checkbox.value as? Int, 1)
+        XCTAssertEqual(app.textFields["colorHex"].value as? String, "#0066CC")
+
+        checkbox.click()
+        XCTAssertEqual(checkbox.value as? Int, 0)
+        XCTAssertEqual(app.textFields["colorHex"].value as? String, "#4D4D4D")
+        app.typeKey("s", modifierFlags: .command)
+        let saved = savedMap(of: file) { $0["mainNodesUsePalette"] != nil }
+        XCTAssertEqual(saved["mainNodesUsePalette"] as? Bool, false)
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(checkbox.value as? Int, 1)
+        XCTAssertEqual(app.textFields["colorHex"].value as? String, "#0066CC")
+    }
+
     /// The acceptance test of T10 (`docs/plan.md`).
     @MainActor
     func testAMapWhoseThemeIsNotInTheLibraryOpensInItsOwnCopysColors() throws {

@@ -194,6 +194,10 @@ extension MindMap {
         background = color
     }
 
+    public mutating func setMainNodesUsePalette(_ value: Bool?) {
+        mainNodesUsePalette = value
+    }
+
     /// Replaces the map's copy of a theme it uses.
     public mutating func updateTheme(_ theme: Theme) {
         precondition(themes[theme.id] != nil, "The map does not use theme \(theme.id.value)")

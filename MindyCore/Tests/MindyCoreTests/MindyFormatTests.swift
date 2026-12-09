@@ -118,6 +118,7 @@ private func contractMap() -> MindMap {
     map.themes = [ThemeID("ocean"): oceanTheme()]
     map.defaultTheme = ThemeID("ocean")
     map.background = RGBAColor(red: 0.95, green: 0.96, blue: 0.9)
+    map.mainNodesUsePalette = false
     return map
 }
 
@@ -159,6 +160,7 @@ private func sameMap(_ read: MindMap, _ written: MindMap, _ comment: Comment? = 
     #expect(read.themes == written.themes, comment)
     #expect(read.defaultTheme == written.defaultTheme, comment)
     #expect(read.background == written.background, comment)
+    #expect(read.mainNodesUsePalette == written.mainNodesUsePalette, comment)
 }
 
 @Suite("Mindy format contract")
@@ -210,6 +212,7 @@ struct MindyFormatContractTests {
         #expect(map.themes == [ThemeID("mindy"): .mindy])
         #expect(map.defaultTheme == ThemeID("mindy"))
         #expect(map.background == nil)
+        #expect(map.mainNodesUsePalette == nil)
     }
 
     /// The map carries a copy only of the themes it uses.
@@ -380,6 +383,7 @@ private struct Seen {
 
     mutating func note(_ map: MindMap) {
         if map.background != nil { counts["background", default: 0] += 1 }
+        if let setting = map.mainNodesUsePalette { counts["mainNodesUsePalette \(setting)", default: 0] += 1 }
         if map.themes.count > 1 { counts["ownThemeCopy", default: 0] += 1 }
         var sources: [NodeID: Int] = [:]
         for link in map.links where link.isStructural {
@@ -478,6 +482,7 @@ private func decorate(_ map: inout MindMap, _ rng: inout SplitMix64) {
     if rng.below(2) == 0 {
         map.background = color(&rng)
     }
+    map.mainNodesUsePalette = [nil, true, false][rng.below(3)]
     for index in map.links.indices {
         if rng.below(2) == 0 { map.links[index].style = LinkStyle(color: color(&rng)) }
         if rng.below(3) == 0 {
@@ -513,6 +518,7 @@ struct MindyFormatRoundTripTests {
             "pinned", "shared", "fractionalPosition", "balancedMap", "unbalancedMap", "logicRight", "logicLeft", "orgChart",
             "relationship", "linkColor", "offset", "polar", "color", "shape", "font", "linkPattern", "background",
             "ownThemeCopy", "titleRuns", "image", "webAddress", "note", "markers",
+            "mainNodesUsePalette true", "mainNodesUsePalette false",
         ])
     }
 

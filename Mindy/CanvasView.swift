@@ -24,6 +24,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     private var visibleSize: CGSize?
     private var editor: Editor?
     private var drag: Drag?
+    private var marquee: Marquee?
     /// The node a link being drawn starts from. The next click on a node ends it there.
     private var linkSource: NodeID?
     /// The second click of a double click on a fold badge finds the badge gone, and
@@ -68,9 +69,22 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         let shownMaps: Int
     }
 
+    /// `canvas` is the canvas when the drag began. Where a drop goes is worked out on it,
+    /// not on the preview shown while dragging, which has already moved the siblings.
     private struct Drag {
-        let node: NodeID
+        let nodes: Set<NodeID>
+        let clicked: NodeID
         let start: CGPoint
+        let canvas: Canvas
+        var isMoving = false
+    }
+
+    /// A selection rectangle dragged on empty canvas. `kept` stays selected whatever
+    /// the rectangle touches, and Esc puts back the selection from before the click.
+    private struct Marquee {
+        let start: CGPoint
+        let kept: Set<NodeID>
+        let before: (nodes: Set<NodeID>, links: Set<LinkID>)
         var isMoving = false
     }
 
@@ -81,6 +95,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         /// The node's font and text color, which a run's format is over.
         let font: TextFont
         let color: RGBAColor
+        /// While dark, what the node's text stands on in the map's own colors.
+        let darkBackground: RGBAColor?
         var hasChanged = false
     }
 
@@ -119,6 +135,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     /// Ends a drag and a link being drawn, since the node they hold may be gone.
     func show(_ map: MindMap) {
         drag = nil
+        endMarquee()
         endLinking()
         canvas = Canvas(map: map, measurer: &measurer)
         selection = selection.filter { canvas.boxes[$0] != nil }
@@ -198,18 +215,42 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        layer?.backgroundColor = canvas.looks.background.cgColor
+        layer?.backgroundColor = shownBackground.cgColor
+    }
+
+    var drawsDark: Bool {
+        content.drawsDark
+    }
+
+    private var shownBackground: RGBAColor {
+        drawsDark ? DarkMode.color(canvas.looks.background) : canvas.looks.background
     }
 
     /// The scroll view shows it past the canvas's edges, when zoomed out.
     private func showBackground() {
         needsDisplay = true
-        enclosingScrollView?.backgroundColor = NSColor(cgColor: canvas.looks.background.cgColor) ?? .white
+        enclosingScrollView?.backgroundColor = NSColor(shownBackground)
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        followAppearance()
+    }
+
+    /// The map's colors stay as they are; only how they are drawn changes.
+    private func followAppearance() {
+        let isDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        guard isDark != content.isDark else { return }
+        endEditing()
+        content.isDark = isDark
+        content.update(to: canvas)
+        showBackground()
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil, let scrollView = enclosingScrollView else { return }
+        followAppearance()
         showBackground()
         let center = NotificationCenter.default
         scrollView.contentView.postsBoundsChangedNotifications = true
@@ -624,7 +665,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     private func beginEditing(_ id: NodeID, typing text: String? = nil) {
         endEditing()
         guard let area = content.textArea(of: id) else { return }
-        let textView = NSTextView(frame: .zero)
+        let textView = TitleEditorView(frame: .zero)
+        textView.onKeyDown = { [weak self] event in self?.editorKeyDown(event) ?? false }
         textView.isRichText = true
         textView.importsGraphics = false
         textView.allowsUndo = false
@@ -643,8 +685,11 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         }
         let node = canvas.map.nodes[id]!
         let runs = node.titleRuns.isEmpty ? [TitleRun(text: node.title)] : node.titleRuns
+        let look = canvas.looks.nodes[id]!
+        let darkBackground = drawsDark ? DarkMode.background(of: look, on: canvas.looks.background) : nil
         let attributes = { (format: TextFormat) in
-            Self.attributes(of: format, over: area.font, color: area.color, paragraph: paragraph)
+            let shown = format.color.map { color in darkBackground.map { DarkMode.text(color, over: $0) } ?? color }
+            return Self.attributes(of: format, over: area.font, color: shown ?? area.color, paragraph: paragraph)
         }
         textView.textStorage?.setAttributedString(runs.reduce(into: NSMutableAttributedString()) { title, run in
             title.append(NSAttributedString(string: run.text, attributes: attributes(run.format)))
@@ -652,7 +697,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         textView.typingAttributes = attributes(runs[0].format)
         textView.delegate = self
         addSubview(textView)
-        editor = Editor(node: id, textView: textView, font: area.font, color: area.color)
+        editor = Editor(node: id, textView: textView, font: area.font, color: look.text, darkBackground: darkBackground)
         content.editing = id
         placeEditor()
         window?.makeFirstResponder(textView)
@@ -686,7 +731,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     ) -> [NSAttributedString.Key: Any] {
         var attributes: [NSAttributedString.Key: Any] = [
             .font: NodeMeasurer.font(format.font(over: font)) as NSFont,
-            .foregroundColor: NSColor(format.color ?? color),
+            .foregroundColor: NSColor(color),
             .paragraphStyle: paragraph,
             drawnFormat: format,
         ]
@@ -707,9 +752,13 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
             let drawn = attributes[Self.drawnFormat] as? TextFormat ?? TextFormat()
             let font = attributes[.font] as? NSFont ?? NodeMeasurer.font(drawn.font(over: editor.font)) as NSFont
             let text = storage.attributedSubstring(from: range).string
+            var color = (attributes[.foregroundColor] as? NSColor).flatMap(RGBAColor.init) ?? editor.color
+            if let background = editor.darkBackground {
+                color = DarkMode.readBack(color, run: drawn.color, textColor: editor.color, over: background)
+            }
             let format = drawn.reading(
                 font: font as CTFont, text: text,
-                color: (attributes[.foregroundColor] as? NSColor).flatMap(RGBAColor.init) ?? editor.color,
+                color: color,
                 underline: (attributes[.underlineStyle] as? Int ?? 0) != 0,
                 strikethrough: (attributes[.strikethroughStyle] as? Int ?? 0) != 0,
                 over: editor.font, textColor: editor.color
@@ -751,20 +800,19 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         }
     }
 
+    /// Add Node's and Add Sibling Node's shortcuts reach the editor in `editorKeyDown(_:)`
+    /// first, so Tab and Return get here only when another shortcut has taken their place.
+    /// Keys read as Return, such as keypad Enter, get here too and do what Return's command does.
     func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        guard let node = editor?.node else { return false }
+        guard editor != nil else { return false }
         switch selector {
-        case #selector(insertTab(_:)):
-            endEditing()
-            addChild(to: node)
         case #selector(insertNewline(_:)) where NSApp.currentEvent?.modifierFlags.contains(.shift) == true:
             textView.insertNewlineIgnoringFieldEditor(nil)
         case #selector(insertNewline(_:)):
-            endEditing()
-            addSibling(of: node)
+            _ = runWhileEditing(ShortcutSettings.shared.canvasCommand(holding: Shortcut(key: Shortcut.return)))
         case #selector(cancelOperation(_:)):
             endEditing()
-        case #selector(insertBacktab(_:)):
+        case #selector(insertTab(_:)), #selector(insertBacktab(_:)):
             break
         default:
             return false
@@ -772,33 +820,81 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         return true
     }
 
-    // MARK: Keys
-
-    override func keyDown(with event: NSEvent) {
-        interpretKeyEvents([event])
+    private func editorKeyDown(_ event: NSEvent) -> Bool {
+        runWhileEditing(ShortcutSettings.shared.canvasCommand(for: event))
     }
 
-    override func insertTab(_ sender: Any?) {
+    /// Delete Node's key is left to the text, where it deletes a character.
+    private func runWhileEditing(_ command: CanvasCommand?) -> Bool {
+        guard let node = editor?.node else { return false }
+        switch command {
+        case .addNode:
+            endEditing()
+            addChild(to: node)
+        case .addSiblingNode:
+            endEditing()
+            addSibling(of: node)
+        case .deleteNode, nil:
+            return false
+        }
+        return true
+    }
+
+    // MARK: Keys
+
+    /// A canvas command's shortcut runs it. The key a command had before it was given
+    /// another does nothing, so the old key cannot still reach AppKit's key bindings.
+    override func keyDown(with event: NSEvent) {
+        let settings = ShortcutSettings.shared
+        if let command = settings.canvasCommand(for: event) {
+            run(command)
+        } else if settings.isLeftByItsCanvasCommand(event) {
+            NSSound.beep()
+        } else {
+            interpretKeyEvents([event])
+        }
+    }
+
+    /// Keys AppKit's key bindings read as Return, such as keypad Enter, do what Return's
+    /// command does. Return itself is handled in `keyDown(with:)` and never gets here.
+    override func insertNewline(_ sender: Any?) {
+        run(ShortcutSettings.shared.canvasCommand(holding: Shortcut(key: Shortcut.return)))
+    }
+
+    /// Keys read as Delete, such as ⌃H, do what Delete's command does.
+    override func deleteBackward(_ sender: Any?) {
+        run(ShortcutSettings.shared.canvasCommand(holding: Shortcut(key: Shortcut.delete)))
+    }
+
+    private func run(_ command: CanvasCommand?) {
+        switch command {
+        case .addNode: addChildToSelected()
+        case .addSiblingNode: addSiblingToSelected()
+        case .deleteNode: deleteSelection()
+        case nil: NSSound.beep()
+        }
+    }
+
+    private func addChildToSelected() {
         guard let id = onlySelected else { return NSSound.beep() }
         addChild(to: id)
     }
 
-    override func insertNewline(_ sender: Any?) {
+    private func addSiblingToSelected() {
         guard let id = onlySelected else { return NSSound.beep() }
         addSibling(of: id)
     }
 
-    /// Tab, for a toolbar button. A button leaves the keyboard where it was, so a note
+    /// Add Node, for a toolbar button. A button leaves the keyboard where it was, so a note
     /// still being typed is first applied to its own node, before the selection moves.
     @objc func addNode(_ sender: Any?) {
         window?.makeFirstResponder(self)
-        insertTab(sender)
+        addChildToSelected()
     }
 
-    /// Return, for a toolbar button, as `addNode(_:)` is Tab.
     @objc func addSiblingNode(_ sender: Any?) {
         window?.makeFirstResponder(self)
-        insertNewline(sender)
+        addSiblingToSelected()
     }
 
     /// Draw Link, for a toolbar button. A note still being typed is applied before drawing
@@ -813,10 +909,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         onlySelected != nil
     }
 
-    override func deleteBackward(_ sender: Any?) {
-        deleteSelection()
-    }
-
+    /// Forward Delete and ⌃D, which AppKit's key bindings send here. Delete Node's own
+    /// shortcut reaches `keyDown(with:)`.
     override func deleteForward(_ sender: Any?) {
         deleteSelection()
     }
@@ -876,6 +970,10 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
             return
         }
         let link = hit == nil ? canvas.link(at: point, tolerance: onCanvas(Self.linkReach)) : nil
+        if hit == nil, link == nil {
+            let adds = event.modifierFlags.contains(.shift)
+            marquee = Marquee(start: point, kept: adds ? selection : [], before: (selection, linkSelection))
+        }
         if event.modifierFlags.contains(.shift) {
             if let hit {
                 selection.formSymmetricDifference([hit])
@@ -883,13 +981,32 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
                 linkSelection.formSymmetricDifference([link])
             }
         } else {
-            selection = hit.map { [$0] } ?? []
+            if hit.map(selection.contains) != true {
+                selection = hit.map { [$0] } ?? []
+            }
             linkSelection = link.map { [$0] } ?? []
-            drag = hit.map { Drag(node: $0, start: point) }
+            drag = hit.map { Drag(nodes: selection, clicked: $0, start: point, canvas: canvas) }
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if var marquee {
+            let point = canvasPoint(of: event)
+            if !marquee.isMoving {
+                guard hypot(point.x - marquee.start.x, point.y - marquee.start.y) >= onCanvas(Self.dragThreshold) else { return }
+                marquee.isMoving = true
+                self.marquee = marquee
+            }
+            let rectangle = CGRect(x: min(marquee.start.x, point.x), y: min(marquee.start.y, point.y),
+                                   width: abs(point.x - marquee.start.x), height: abs(point.y - marquee.start.y))
+            content.selectionRectangle = rectangle
+            let touched = marquee.kept.union(canvas.nodes(in: rectangle))
+            if touched != selection {
+                selection = touched
+            }
+            autoscroll(with: event)
+            return
+        }
         guard var drag else { return }
         let point = canvasPoint(of: event)
         let offset = CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y)
@@ -898,30 +1015,36 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
             drag.isMoving = true
             self.drag = drag
         }
-        content.dragged = (drag.node, offset)
-        content.guide = canvas.reorderSlot(for: drag.node, at: point).map { ($0.lineStart, $0.lineEnd) }
+        canvas = Canvas(map: drag.canvas.drop(drag.nodes, offset: offset, at: point).map, measurer: &measurer)
+        content.update(to: canvas)
+        fitFrame()
         autoscroll(with: event)
     }
 
-    /// Dropped between the nodes a source stacks, the node takes that place in the
-    /// source's order. Dropped anywhere else, it stays where it was dropped.
+    /// A click on one of several selected nodes that drags nothing selects only that node.
     override func mouseUp(with event: NSEvent) {
+        if marquee != nil {
+            endMarquee()
+        }
         guard let drag else { return }
         self.drag = nil
-        guard drag.isMoving else { return }
-        content.dragged = nil
-        content.guide = nil
+        guard drag.isMoving else {
+            if drag.nodes.count > 1 {
+                selection = [drag.clicked]
+            }
+            return
+        }
         let point = canvasPoint(of: event)
-        if let slot = canvas.reorderSlot(for: drag.node, at: point) {
-            edit("Reorder") { map in
-                map.reorder(drag.node, under: slot.source, to: slot.index, rightCount: slot.rightCount)
-            }
-        } else {
-            let box = canvas.boxes[drag.node]!
-            let place = CGPoint(x: box.midX + point.x - drag.start.x, y: box.midY + point.y - drag.start.y)
-            edit("Move") { map in
-                map.pin(drag.node, at: place)
-            }
+        let offset = CGSize(width: point.x - drag.start.x, height: point.y - drag.start.y)
+        let dropped = drag.canvas.drop(drag.nodes, offset: offset, at: point)
+        guard dropped.map != drag.canvas.map else {
+            show(drag.canvas.map)
+            return
+        }
+        // `edit` changes the map the canvas holds, and while dragging that is the preview.
+        canvas = drag.canvas
+        edit(dropped.actionName) { map in
+            map = dropped.map
         }
     }
 
@@ -937,11 +1060,19 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         }
     }
 
+    private func endMarquee() {
+        marquee = nil
+        content.selectionRectangle = nil
+    }
+
     override func cancelOperation(_ sender: Any?) {
-        if drag?.isMoving == true {
-            drag = nil
-            content.dragged = nil
-            content.guide = nil
+        if let marquee {
+            endMarquee()
+            selection = marquee.before.nodes
+            linkSelection = marquee.before.links
+        }
+        if let drag, drag.isMoving {
+            show(drag.canvas.map)
         }
         endLinking()
     }
@@ -973,6 +1104,18 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
 }
 
 /// Asks the canvas view when asked, so the frame follows scrolling and zooming.
+/// The title editor, which gives every key to `onKeyDown` first. Keys that are composing
+/// text in an input method stay with the editor: Return there ends the composing.
+private final class TitleEditorView: NSTextView {
+    var onKeyDown: ((NSEvent) -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        if hasMarkedText() || onKeyDown?(event) != true {
+            super.keyDown(with: event)
+        }
+    }
+}
+
 private final class NodeElement: NSAccessibilityElement {
     let id: NodeID
     private weak var canvasView: CanvasView?

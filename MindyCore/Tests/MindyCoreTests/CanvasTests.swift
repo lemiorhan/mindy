@@ -198,6 +198,24 @@ struct CanvasTests {
         #expect(canvas.node(at: CGPoint(x: 10, y: 30)) == nil)
     }
 
+    /// The center's box is (-50, -20, 100, 40) and the right node's (250, 80, 100, 40).
+    @Test func aSelectionRectangleTouchesTheNodesOnScreenItReaches() {
+        var map = MindMap()
+        let center = map.addFreeNode(at: .zero)
+        map.markCenter(center, places: [:])
+        let right = map.tab(from: center)
+        map.pin(right, at: CGPoint(x: 300, y: 100))
+        let folded = map.tab(from: right)
+        map.setFolded(true, node: right)
+        let canvas = canvas(map)
+
+        #expect(canvas.nodes(in: CGRect(x: -1000, y: -1000, width: 2000, height: 2000)) == [center, right])
+        #expect(canvas.nodes(in: CGRect(x: 40, y: 10, width: 20, height: 5)) == [center])
+        #expect(canvas.nodes(in: CGRect(x: 349, y: 119, width: 500, height: 500)) == [right])
+        #expect(canvas.nodes(in: CGRect(x: 60, y: 30, width: 180, height: 40)).isEmpty)
+        #expect(!canvas.nodes(in: .infinite).contains(folded))
+    }
+
     @Test func theBoundsHoldEveryBoxCenterTitleAndCurve() {
         var map = relationship(to: CGPoint(x: 300, y: 0), .offset(CGPoint(x: 0, y: -100)), .offset(CGPoint(x: 400, y: 0)))
         let center = map.nodes.values.first(where: \.isCenter)!.id
@@ -448,7 +466,17 @@ struct CanvasLayerTests {
         #expect(ends.path?.contains(targetTip) == true)
     }
 
-    @Test func selectionOutlinesEachSelectedNodeOnTopOfEverythingButTheGuide() {
+    @Test func theSelectionRectangleIsDrawnOnTopOfEverything() {
+        let (map, _, _, _) = layered()
+        let layer = CanvasLayer(canvas: canvas(map))
+        layer.selectionRectangle = CGRect(x: 10, y: 20, width: 30, height: 40)
+        #expect(layer.selectionRectangleLayer.path?.boundingBox == CGRect(x: 10, y: 20, width: 30, height: 40))
+        #expect(layer.sublayers?.last == layer.selectionRectangleLayer)
+        layer.selectionRectangle = nil
+        #expect(layer.selectionRectangleLayer.path == nil)
+    }
+
+    @Test func selectionOutlinesEachSelectedNodeOnTopOfEverythingButTheGuideAndTheSelectionRectangle() {
         let (map, center, right, _) = layered()
         let layer = CanvasLayer(canvas: canvas(map))
         layer.selection = [center]
@@ -457,7 +485,7 @@ struct CanvasLayerTests {
         #expect(layer.selectionLayer.path?.boundingBox == CGRect(x: -53, y: -23, width: 406, height: 146))
         layer.selection = []
         #expect(layer.selectionLayer.path?.isEmpty == true)
-        #expect(layer.sublayers.map { Array($0.suffix(2)) } == [layer.selectionLayer, layer.guideLayer])
+        #expect(layer.sublayers.map { Array($0.suffix(3)) } == [layer.selectionLayer, layer.guideLayer, layer.selectionRectangleLayer])
     }
 
     /// Text drawn at a scale finer than the screen costs memory with the square of the

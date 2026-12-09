@@ -210,6 +210,26 @@ struct DerivedRulesTests {
         #expect(flow.nodes == [c: .theme(.center), a: .palette(0), b: .palette(1), d: .palette(2)])
     }
 
+    /// Mindy's theme has a palette, and its main level does not let colors flow.
+    @Test func theMapsSettingDecidesWhetherMainNodesTakePaletteColors() {
+        var map = MindMap()
+        let c = newCenter(&map)
+        let a = map.tab(from: c)
+        let b = map.tab(from: a)
+        #expect(map.colorFlow().nodes == [c: .theme(.center), a: .palette(0), b: .palette(0)])
+
+        map.setMainNodesUsePalette(false)
+        #expect(map.colorFlow().nodes == [c: .theme(.center), a: .theme(.main), b: .theme(.main)])
+
+        map.setDefaultTheme(dark)
+        map.setMainNodesUsePalette(nil)
+        #expect(map.colorFlow().nodes == [c: .theme(.center), a: .theme(.main), b: .theme(.main)])
+
+        map.setMainNodesUsePalette(true)
+        #expect(map.colorFlow().nodes == [c: .theme(.center), a: .palette(0), b: .palette(0)])
+        #expect(map.looks().nodes[a]?.color == RGBAColor(red: 0.89, green: 0.34, blue: 0.3))
+    }
+
     @Test func reorderingChangesTheMainNodesPaletteColor() {
         var map = MindMap()
         let c = newCenter(&map)

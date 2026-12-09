@@ -19,6 +19,7 @@ public final class CanvasLayer: CALayer {
     private(set) var structuralLinkLayers: [CAShapeLayer] = []
     let selectionLayer = CAShapeLayer()
     let guideLayer = CAShapeLayer()
+    let selectionRectangleLayer = CAShapeLayer()
     private var curves: [LinkID: Curve] = [:]
     private var textScale: (visible: CGRect, magnification: CGFloat, backingScale: CGFloat)?
 
@@ -30,8 +31,18 @@ public final class CanvasLayer: CALayer {
         guideLayer.fillColor = nil
         guideLayer.strokeColor = Self.selectionColor
         guideLayer.lineWidth = 2
+        selectionRectangleLayer.fillColor = Self.selectionColor.copy(alpha: 0.12)
+        selectionRectangleLayer.strokeColor = Self.selectionColor
+        selectionRectangleLayer.lineWidth = 1
         update(to: canvas)
     }
+
+    /// Drawn in `DarkMode`'s colors from the next `update(to:)` on.
+    public var isDark = false
+
+    /// Whether the last `update(to:)` drew in `DarkMode`'s colors. A map whose canvas does
+    /// not turn is drawn as it is even while `isDark`.
+    public private(set) var drawsDark = false
 
     /// Keeps the layer of every node and center title whose text and look did not
     /// change, so after an edit only those are drawn again. Layers are stacked in the
@@ -41,14 +52,18 @@ public final class CanvasLayer: CALayer {
         CATransaction.setDisableActions(true)
         boxes = canvas.boxes
         curves = canvas.structuralLinks.merging(canvas.relationshipLinks) { first, _ in first }
-        dragged = nil
-        structuralLinkLayers = Self.structuralLinkLayers(canvas)
+        drawsDark = isDark && DarkMode.turns(canvas: canvas.looks.background)
+        let looks = drawsDark ? DarkMode.looks(canvas.looks) : canvas.looks
+        structuralLinkLayers = Self.structuralLinkLayers(canvas, looks: looks)
 
         let previousNodeLayers = nodeLayers
         nodeLayers = [:]
         for id in canvas.order {
-            let look = canvas.looks.nodes[id]!
-            let face = NodeFace(canvas.map.nodes[id]!)
+            let look = looks.nodes[id]!
+            var face = NodeFace(canvas.map.nodes[id]!)
+            if drawsDark {
+                face = DarkMode.face(face, of: canvas.looks.nodes[id]!, on: canvas.looks.background)
+            }
             let layer = reused(previousNodeLayers[id], face: face, look: look, frame: canvas.boxes[id]!)
                 ?? TextLayer(face: face, look: look, frame: canvas.boxes[id]!)
             layer.hidesText = id == editing
@@ -59,18 +74,19 @@ public final class CanvasLayer: CALayer {
         for link in canvas.map.links {
             guard let curve = canvas.relationshipLinks[link.id] else { continue }
             relationshipLayers[link.id] = Self.relationshipLayers(
-                curve: curve, look: canvas.looks.links[link.id]!,
+                curve: curve, look: looks.links[link.id]!,
                 ends: (canvas.sourceArrowheads[link.id]!, canvas.arrowheads[link.id]!)
             )
         }
 
         let previousCenterTitleLayers = centerTitleLayers
         centerTitleLayers = [:]
+        let centerTitleColor = drawsDark ? DarkMode.text(Self.centerTitleColor, over: canvas.looks.background) : Self.centerTitleColor
         for id in canvas.order {
             guard let frame = canvas.centerTitles[id] else { continue }
             let title = canvas.map.nodes[id]!.centerTitle!
             let look = NodeLook(
-                color: Self.centerTitleColor, fill: nil, text: Self.centerTitleColor, border: nil, borderWidth: 0,
+                color: centerTitleColor, fill: nil, text: centerTitleColor, border: nil, borderWidth: 0,
                 shape: .rect, textStyle: .centerTitle
             )
             centerTitleLayers[id] = reused(previousCenterTitleLayers[id], face: NodeFace(title: title), look: look, frame: frame)
@@ -80,7 +96,7 @@ public final class CanvasLayer: CALayer {
         foldBadgeLayers = [:]
         for id in canvas.order {
             guard let badge = canvas.foldBadges[id] else { continue }
-            foldBadgeLayers[id] = FoldBadgeLayer(count: badge.hiddenCount, color: canvas.looks.nodes[id]!.color, frame: badge.frame)
+            foldBadgeLayers[id] = FoldBadgeLayer(count: badge.hiddenCount, color: looks.nodes[id]!.color, frame: badge.frame)
         }
 
         var stack: [CALayer] = structuralLinkLayers
@@ -90,6 +106,7 @@ public final class CanvasLayer: CALayer {
         stack += canvas.order.compactMap { centerTitleLayers[$0] }
         stack.append(selectionLayer)
         stack.append(guideLayer)
+        stack.append(selectionRectangleLayer)
         sublayers = stack
         drawSelection()
         CATransaction.commit()
@@ -111,19 +128,19 @@ public final class CanvasLayer: CALayer {
     }
 
     /// Links drawn the same way share a layer, in the order their first link has in the map.
-    private static func structuralLinkLayers(_ canvas: Canvas) -> [CAShapeLayer] {
+    private static func structuralLinkLayers(_ canvas: Canvas, looks: Looks) -> [CAShapeLayer] {
         var paths: [Stroke: CGMutablePath] = [:]
         var order: [Stroke] = []
         for link in canvas.map.links {
             guard let curve = canvas.structuralLinks[link.id] else { continue }
-            let look = canvas.looks.links[link.id]!
+            let look = looks.links[link.id]!
             let stroke = Stroke(color: look.color, width: look.width, tapered: look.tapered)
             if paths[stroke] == nil {
                 paths[stroke] = CGMutablePath()
                 order.append(stroke)
             }
             if stroke.tapered {
-                let source = canvas.looks.nodes[link.source]!
+                let source = looks.nodes[link.source]!
                 paths[stroke]!.addPath(curve.taperedPath(width: max(source.borderWidth, look.width) * 3))
             } else {
                 paths[stroke]!.addPath(curve.path)
@@ -186,7 +203,7 @@ public final class CanvasLayer: CALayer {
         didSet { drawSelection() }
     }
 
-    /// A line over everything: where a dragged node would go, or a link being drawn.
+    /// A line over everything: a link being drawn.
     public var guide: (start: CGPoint, end: CGPoint)? {
         didSet {
             guideLayer.path = guide.map { guide in
@@ -197,26 +214,13 @@ public final class CanvasLayer: CALayer {
         }
     }
 
-    /// Shows a node moved by `offset` while it is dragged. `update(to:)` ends it, since
-    /// the map the drag changes puts the node in its new place.
-    public var dragged: (node: NodeID, offset: CGSize)? {
+    public var selectionRectangle: CGRect? {
         didSet {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            for id in [oldValue?.node, dragged?.node].compactMap({ $0 }) {
-                if let box = box(of: id) {
-                    nodeLayers[id]?.frame = box
-                }
-            }
-            drawSelection()
+            selectionRectangleLayer.path = selectionRectangle.map { CGPath(rect: $0, transform: nil) }
             CATransaction.commit()
         }
-    }
-
-    private func box(of id: NodeID) -> CGRect? {
-        guard let box = boxes[id] else { return nil }
-        guard let dragged, dragged.node == id else { return box }
-        return box.offsetBy(dx: dragged.offset.width, dy: dragged.offset.height)
     }
 
     /// The node whose text an editor on top of the canvas shows instead.
@@ -239,7 +243,7 @@ public final class CanvasLayer: CALayer {
     private func drawSelection() {
         let path = CGMutablePath()
         for id in selection {
-            guard let box = box(of: id) else { continue }
+            guard let box = boxes[id] else { continue }
             path.addPath(CGPath(roundedRect: box.insetBy(dx: -3, dy: -3), cornerWidth: 8, cornerHeight: 8, transform: nil))
         }
         for id in linkSelection {

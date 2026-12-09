@@ -33,11 +33,189 @@ final class EditingTests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ app: XCUIApplication, opening file: URL) -> XCUIElement {
-        app.launch(library: FileManager.default.temporaryDirectory.appending(path: "no-library.json"), opening: [file])
+    private func launch(_ app: XCUIApplication, opening file: URL, dark: Bool = false) -> XCUIElement {
+        app.launch(library: FileManager.default.temporaryDirectory.appending(path: "no-library.json"), opening: [file], dark: dark)
         let canvas = app.descendants(matching: .any).matching(identifier: "canvas").firstMatch
         XCTAssertTrue(canvas.waitForExistence(timeout: 10))
         return canvas
+    }
+
+    @MainActor
+    private func point(_ x: CGFloat, _ y: CGFloat, on canvas: XCUIElement) -> XCUICoordinate {
+        canvas.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x - canvas.frame.minX, dy: y - canvas.frame.minY))
+    }
+
+    /// An empty map shows only its theme's white background. Dark mode turns white into a
+    /// gray of 0.12 (`DarkMode.darkest`). The minimap's frame of the visible part is drawn
+    /// over its background, so most of the minimap, not all of it, is the background.
+    @MainActor
+    func testTheCanvasAndTheMinimapAreDrawnDarkInADarkAppAndLightInALightOne() throws {
+        let file = try emptyMap()
+        for (dark, brightness) in [(true, 0.12), (false, 1.0)] {
+            let app = XCUIApplication()
+            let canvas = launch(app, opening: file, dark: dark)
+            let shot = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(canvas.screenshot().image.tiffRepresentation)))
+            let corner = try XCTUnwrap(shot.colorAt(x: 10, y: 10)?.usingColorSpace(.sRGB))
+            XCTAssertEqual(corner.brightnessComponent, brightness, accuracy: 0.05, "dark: \(dark)")
+
+            let minimap = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(app.images["minimap"].screenshot().image.tiffRepresentation)))
+            var pixels = 0
+            var background = 0
+            for x in stride(from: 0, to: minimap.pixelsWide, by: 4) {
+                for y in stride(from: 0, to: minimap.pixelsHigh, by: 4) {
+                    pixels += 1
+                    if let color = minimap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), abs(color.brightnessComponent - brightness) < 0.05 {
+                        background += 1
+                    }
+                }
+            }
+            XCTAssertGreaterThan(pixels, 100)
+            XCTAssertGreaterThan(Double(background) / Double(pixels), 0.5, "minimap, dark: \(dark)")
+            app.terminate()
+        }
+    }
+
+    /// The editor shows the title in dark mode's colors. Read back as they show, they would
+    /// be saved as a color the user never chose.
+    @MainActor
+    func testATitleTypedInDarkModeIsSavedWithoutAColor() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file, dark: true)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        app.typeText("dark one")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("s", modifierFlags: .command)
+
+        let node = try XCTUnwrap(savedNode(titled: "dark one", in: file) { _ in true })
+        XCTAssertNil(node["titleRuns"], "\(node)")
+    }
+
+    /// A run's own dark gray turns light in dark mode, in the editor as on the canvas. The
+    /// editor draws no background of its own, so its light pixels are the text's and the
+    /// insertion point's. The insertion point is a point wide, at most two pixels, and as
+    /// tall as the editor, so more than three pixel columns of light pixels is the text.
+    @MainActor
+    func testARunsOwnGrayIsShownTurnedInTheEditorInDarkMode() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "edit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let map = #"""
+        {"version":1,"links":[],"nodes":[{"id":1,"title":"Gray words","position":{"x":0,"y":0},
+        "titleRuns":[{"text":"Gray words","format":{"color":{"alpha":1,"red":0.2,"green":0.2,"blue":0.2}}}]}]}
+        """#
+        try Data(map.utf8).write(to: folder.appending(path: "map.json"))
+        _ = try run("/usr/bin/zip", ["-q", "-X", "gray.mindy", "map.json"], in: folder)
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: folder.appending(path: "gray.mindy"), dark: true)
+        let node = canvas.descendants(matching: .layoutItem)["Gray words"]
+        XCTAssertTrue(node.waitForExistence(timeout: 5))
+
+        node.doubleClick()
+        let editor = canvas.textViews.firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        app.typeKey(.rightArrow, modifierFlags: [])
+        let shot = try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(editor.screenshot().image.tiffRepresentation)))
+        var light = 0
+        for x in 0..<shot.pixelsWide {
+            for y in 0..<shot.pixelsHigh {
+                if let color = shot.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                   min(color.redComponent, color.greenComponent, color.blueComponent) > 0.6 {
+                    light += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(light, 3 * shot.pixelsHigh)
+    }
+
+    @MainActor
+    func testAClickThatDragsNothingOnOneOfSeveralSelectedNodesSelectsOnlyThatNode() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        for (title, x, y) in [("one", 0.3, 0.3), ("two", 0.5, 0.5)] {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).doubleClick()
+            app.typeText(title)
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        let nodes = canvas.descendants(matching: .layoutItem)
+        let (one, two) = (nodes["one"], nodes["two"])
+        XCTAssertTrue(two.waitForExistence(timeout: 5))
+        one.click()
+        XCUIElement.perform(withKeyModifiers: .shift) {
+            two.click()
+        }
+        XCTAssertTrue(one.isSelected)
+        XCTAssertTrue(two.isSelected)
+
+        two.click()
+        XCTAssertFalse(one.isSelected)
+        XCTAssertTrue(two.isSelected)
+    }
+
+    /// Free nodes have no links, so the rectangles start on empty canvas.
+    @MainActor
+    func testARectangleDraggedOnEmptyCanvasSelectsTheNodesItTouchesAndWithShiftAddsThem() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        for (title, x, y) in [("one", 0.3, 0.3), ("two", 0.5, 0.3), ("three", 0.7, 0.7)] {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).doubleClick()
+            app.typeText(title)
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        let nodes = canvas.descendants(matching: .layoutItem)
+        let (one, two, three) = (nodes["one"], nodes["two"], nodes["three"])
+        XCTAssertTrue(three.waitForExistence(timeout: 5))
+
+        let both = one.frame.union(two.frame)
+        point(both.minX - 20, both.minY - 20, on: canvas)
+            .click(forDuration: 0.1, thenDragTo: point(both.maxX + 5, both.maxY + 5, on: canvas))
+        XCTAssertTrue(one.isSelected)
+        XCTAssertTrue(two.isSelected)
+        XCTAssertFalse(three.isSelected)
+
+        XCUIElement.perform(withKeyModifiers: .shift) {
+            self.point(three.frame.minX - 20, three.frame.minY - 20, on: canvas)
+                .click(forDuration: 0.1, thenDragTo: self.point(three.frame.midX, three.frame.midY, on: canvas))
+        }
+        XCTAssertTrue(one.isSelected)
+        XCTAssertTrue(two.isSelected)
+        XCTAssertTrue(three.isSelected)
+
+        point(both.minX - 20, both.minY - 20, on: canvas).click()
+        XCTAssertFalse(one.isSelected)
+        XCTAssertFalse(three.isSelected)
+    }
+
+    @MainActor
+    func testDraggingOneOfTwoSelectedNodesMovesBothAndOneUndoPutsBothBack() throws {
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: try emptyMap())
+        for (title, x, y) in [("one", 0.3, 0.3), ("two", 0.5, 0.5)] {
+            canvas.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).doubleClick()
+            app.typeText(title)
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        let nodes = canvas.descendants(matching: .layoutItem)
+        let (one, two) = (nodes["one"], nodes["two"])
+        XCTAssertTrue(two.waitForExistence(timeout: 5))
+        one.click()
+        XCUIElement.perform(withKeyModifiers: .shift) {
+            two.click()
+        }
+        let (oneBefore, twoBefore) = (one.frame, two.frame)
+
+        point(oneBefore.midX, oneBefore.midY, on: canvas)
+            .click(forDuration: 0.1, thenDragTo: point(oneBefore.midX + 120, oneBefore.midY + 60, on: canvas))
+        XCTAssertEqual(one.frame.minX, oneBefore.minX + 120, accuracy: 2)
+        XCTAssertEqual(one.frame.minY, oneBefore.minY + 60, accuracy: 2)
+        XCTAssertEqual(two.frame.minX, twoBefore.minX + 120, accuracy: 2)
+        XCTAssertEqual(two.frame.minY, twoBefore.minY + 60, accuracy: 2)
+        XCTAssertTrue(one.isSelected)
+        XCTAssertTrue(two.isSelected)
+
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertEqual(one.frame, oneBefore)
+        XCTAssertEqual(two.frame, twoBefore)
     }
 
     /// The saved file is read with macOS's own unzip, not with Mindy's reader, and its

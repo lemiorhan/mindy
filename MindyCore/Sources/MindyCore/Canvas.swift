@@ -217,6 +217,11 @@ public struct Canvas: Sendable {
         order.last(where: { boxes[$0]!.contains(point) })
     }
 
+    /// A node partly inside `rect` is in it too.
+    public func nodes(in rect: CGRect) -> Set<NodeID> {
+        Set(boxes.filter { $0.value.intersects(rect) }.keys)
+    }
+
     /// The folded node whose badge is at `point`.
     public func foldBadge(at point: CGPoint) -> NodeID? {
         order.last(where: { foldBadges[$0]?.frame.contains(point) == true })

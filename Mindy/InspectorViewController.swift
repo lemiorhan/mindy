@@ -47,6 +47,12 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
     private let nodeTheme = NSPopUpButton()
     private lazy var saveTheme = button("Save to Library", "saveTheme", #selector(saveMapThemeToLibrary(_:)))
     private lazy var removeTheme = button("Remove from Library", "removeTheme", #selector(removeMapThemeFromLibrary(_:)))
+    private lazy var mainNodesUsePalette: NSButton = {
+        let box = NSButton(checkboxWithTitle: "Color Main Nodes from Palette", target: self, action: #selector(toggleMainNodesUsePalette(_:)))
+        box.setAccessibilityIdentifier("mainNodesUsePalette")
+        box.controlSize = .small
+        return box
+    }()
     private let webAddress = NSTextField(string: "")
     private let noteScroll = NSTextView.scrollableTextView()
     private var note: NSTextView { noteScroll.documentView as! NSTextView }
@@ -59,6 +65,7 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         grid.addRow(with: [label("Theme"), popUp(mapTheme, "mapTheme", #selector(chooseMapTheme(_:)))])
         grid.addRow(with: [NSGridCell.emptyContentView, NSStackView(views: [saveTheme, removeTheme])])
         grid.addRow(with: [label(Field.background.title), colorRow(.background)])
+        grid.addRow(with: [NSGridCell.emptyContentView, mainNodesUsePalette])
         grid.addRow(with: [label("Selection"), NSGridCell.emptyContentView])
         grid.addRow(with: [label("Theme"), popUp(nodeTheme, "nodeTheme", #selector(chooseNodeTheme(_:)))])
         for field in [Field.color, .fill, .text, .border, .link] {
@@ -188,6 +195,8 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         let map = canvas.map
         fill(mapTheme, map: map, withMapsTheme: false)
         mapTheme.selectItem(at: mapTheme.indexOfItem(withRepresentedObject: map.defaultTheme.value))
+        let themeHasPalette = map.themes[map.defaultTheme]!.palette?.colors.isEmpty == false
+        mainNodesUsePalette.state = (map.mainNodesUsePalette ?? themeHasPalette) ? .on : .off
         let inLibrary = Library.shared.styles.theme(map.defaultTheme)
         saveTheme.isEnabled = inLibrary != map.themes[map.defaultTheme]
         removeTheme.isEnabled = inLibrary != nil && map.defaultTheme != Theme.mindy.id
@@ -372,6 +381,12 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         guard let canvasView, let theme = chosenTheme(sender, in: canvasView.inspected.canvas.map) else { return }
         canvasView.editFromInspector("Map Theme", field: "mapTheme", continuing: false) { map in
             map.setDefaultTheme(theme)
+        }
+    }
+
+    @objc private func toggleMainNodesUsePalette(_ sender: NSButton) {
+        canvasView?.editFromInspector("Main Node Colors", field: "mainNodesUsePalette", continuing: false) { map in
+            map.setMainNodesUsePalette(sender.state == .on)
         }
     }
 

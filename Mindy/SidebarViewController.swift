@@ -168,10 +168,12 @@ private final class MinimapView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let canvasView, let minimap else { return }
-        NSColor(canvasView.inspected.canvas.looks.background).setFill()
+        let background = canvasView.inspected.canvas.looks.background
+        let shown = { (color: RGBAColor) in canvasView.drawsDark ? DarkMode.color(color) : color }
+        NSColor(shown(background)).setFill()
         bounds.fill()
         for box in minimap.boxes {
-            NSColor(box.color).setFill()
+            NSColor(shown(box.color)).setFill()
             box.frame.fill()
         }
         NSColor.controlAccentColor.setStroke()

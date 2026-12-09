@@ -159,8 +159,9 @@ anlamlarıyla kullanılıyor.
   - Dizinin en üstünde ve en altında da birer sıra çizgisi var.
   - Birden çok yapı link'i alan node bir sıra çizgisine bırakılınca eski
     sabit yerinde kalır.
-  - Sürüklerken sadece sürüklenen node hareket eder, onun yapı link'i
-    verdiği node'lar etmez.
+  - Sürüklerken harita, node o an bırakılsa nasıl olacaksa öyle görünür
+    (2026-12-09). Ayrıntıları "İkinci turun özellikleri"nde. Önceki karar,
+    sadece sürüklenen node'un hareket etmesiydi.
   - Sürükleme fare 3 ekran noktası gidince başlar. Bir link'in 4 ekran
     noktası yakınına tıklamak o link'i seçer.
 - Resim, web adresi, not, marker ve kısmi biçim (bir kelimeyi kalın ya da
@@ -302,3 +303,100 @@ anlamlarıyla kullanılıyor.
   Size (⌘0) ve Zoom to Fit var. Araç çubuğunda bir zoom butonu var.
   Trackpad'le zoom da sürüyor. Zoom sınırına gelince o yöndeki komut
   kapanır, menüde de araç çubuğunda da (2026-12-08).
+
+## İkinci turun özellikleri
+
+Kullanıcı bunları 2026-12-09'da istedi ve seçti.
+
+- Seçim dikdörtgeni:
+  - Boş tuvalde fareyle sürüklemek bir dikdörtgen çizer. Dikdörtgenin
+    değdiği her node seçilir, Finder'daki gibi.
+  - Shift basılıyken dikdörtgenin değdiği node'lar seçime eklenir.
+  - Esc dikdörtgeni iptal eder, seçim dikdörtgenden önceki haline döner.
+  - Sadece node'lar seçilir, link'ler seçilmez.
+  - Fare hareket etmeden bırakılırsa bugünkü gibi seçim temizlenir. Boş
+    tuvale çift tıklamak yine serbest node açar.
+  - Bu ayrıntıları kullanıcı seçmedi. Varsayılan olarak seçildi, kullanıcıya
+    sorulmadı.
+- Sürüklerken harita canlı görünür:
+  - Fare her hareket ettiğinde harita, node o an bırakılsa nasıl olacaksa
+    öyle çizilir. Node'un yapı link'i verdiği node'lar onunla gelir,
+    link'ler canlı uzar.
+  - Bir sıra çizgisinin üstündeyken kardeşler yer açar. Node yerinden
+    ayrılınca eski kardeşleri boşluğu kapatır.
+  - Esc sürüklemeyi iptal eder, harita sürüklemeden önceki haline döner.
+  - Sürükleme bırakılınca tek bir geri alma adımıdır.
+  - Her adımda bütün harita yeniden yerleşir. Kullanıcı bunu, en büyük
+    haritada sürüklemenin yer yer takılabileceği söylenerek seçti. Sonraki
+    ölçümde her adım bir ekran karesinden kısa çıktı (`docs/plan.md`, T16).
+    Elle denendiğinde yetmezse hızlandırılacak.
+- Birden çok node birlikte sürüklenir:
+  - Seçili node'lardan biri sürüklenince seçili node'ların hepsi gelir.
+  - Sıra çizgisi sadece tek bir node sürüklenince çıkar. Birden çok node
+    bırakılınca hepsi aynı miktar gider ve bırakıldıkları yere sabitlenir.
+    Yeri yerleşimden gelen bir node, seçili başka bir node'un altındaysa
+    sabitlenmez; onunla birlikte gelir. Bunu kullanıcı seçmedi.
+  - Seçili bir node'a tıklayıp sürüklemeden bırakmak seçimi o node'a
+    indirir. Sürüklerse seçim kalır.
+- Ana node'ların palet rengi haritanın bir ayarı:
+  - Açıkken merkez node'dan yapı link'i alan node'lar renklerini paletten
+    sırayla alır. Temanın paleti yoksa Mindy'nin paleti kullanılır.
+  - Kapalıyken bu node'lar temanın ana node rengini kullanır.
+  - Ayar haritayla kaydedilir, ve değiştirmek bir geri alma adımıdır.
+  - Ayarı olmayan bir harita bugünkü gibi çizilir: temanın paleti varsa
+    renkler paletten gelir, yoksa gelmez. XMind'dan gelen harita da öyle.
+  - Ayar özellik panelinde, haritanın temasının yanında.
+- Koyu mod:
+  - macOS koyu moddayken tuval koyu çizilir. Dosyaya hiçbir şey yazılmaz.
+  - Gri tonlar (arka plan, yazı, kenarlık, gri dolgular) koyu moda döner.
+    Canlı renkler (paletin renkleri gibi) aynı kalır. Bu kural elle
+    verilen renklere de uygulanır.
+  - Bir yazı, üstünde durduğu renk dönmüyorsa dönmez. Böylece canlı bir
+    dolgunun üstündeki beyaz yazı beyaz kalır. Bunu kullanıcı seçmedi.
+  - Gri ile canlıyı ayıran eşik bir knob; değeri `docs/plan.md`, T18'de.
+  - Tuvali zaten koyu ya da canlı renkli olan harita olduğu gibi çizilir.
+    Sadece açık gri ya da beyaz tuvalli harita döner. Arşivdeki koyu temalı
+    haritalar başka türlü koyu modda açık griye dönüyordu. Bunu kullanıcı
+    seçmedi.
+  - Özellik panelindeki renk alanları dosyadaki rengi gösterir, ekranda
+    çizileni değil.
+  - Dışa verilen PNG ve PDF her zaman açık renklerle çıkar. Bunu kullanıcı
+    seçmedi.
+- Klavye kısayolları değiştirilebilir:
+  - Settings penceresinde (⌘,) bütün menü komutları ve tuval tuşları
+    (Tab, Enter, Delete gibi) listelenir. Birine tıklayıp yeni tuşa
+    basınca kısayolu değişir.
+  - Çakışan bir tuş uyarı verir. Her kısayol tek tek, ya da hepsi birden
+    varsayılana döndürülebilir. Varsayılan tuşu şimdi başka bir komut
+    tutuyorsa tek tek döndürme de uyarı verir.
+  - Esc değiştirilemez, macOS'ta iptal her yerde Esc.
+  - ⌘ ya da ⌃ olmadan basılan bir yazı tuşu kısayol olamaz. Tuvalde yazı
+    tuşu başlık yazmaya başlıyor, ve ⌥ ile yazı tuşları karakter yazıyor
+    (Turkish Q'da ⌥Q "@" yazıyor, 2026-12-09).
+  - Tab, Return, Enter, Delete ve ok tuşları tek başına sadece tuval
+    komutlarına verilebilir. Bir menü komutuna verilirse yazı alanlarında o
+    tuş çalışmaz.
+  - Bu üç kuralı kullanıcı seçmedi.
+  - Kısayollar bu Mac'te, kütüphane dosyasının yanında bir dosyada
+    saklanır.
+  - Aşağıdakileri kullanıcı seçmedi:
+    - Pencerede komut arama alanı ve "Remove Shortcut" düğmesi var.
+    - Tuval komutları üç tane: Add Node (⇥), Add Sibling Node (↩), Delete
+      Node (⌫).
+    - Bir tuval komutuna yeni tuş verilince eski tuşu tuvalde hiçbir şey
+      yapmaz.
+    - Add Node'un ve Add Sibling Node'un tuşu başlık yazılırken de çalışır:
+      yazmayı bitirip komutu çalıştırır. Delete Node'un tuşu başlık
+      yazılırken harf siler.
+    - ⌦ ve ⌃D tuvalde node silmeye devam eder. Bunlar macOS'un tuşları,
+      tabloda yoklar. Delete Node başka tuşa geçse de silerler.
+    - macOS'un Return gibi gönderdiği tuşlar, keypad Enter ve ⇧↩ gibi, o an
+      ↩'yi tutan tuval komutunu çalıştırır. ⌃H de o an ⌫'yi tutanı. ↩'yi ya
+      da ⌫'yi hiçbir tuval komutu tutmuyorsa bu tuşlar bir şey yapmaz.
+      Başlık yazılırken keypad Enter da ↩ gibidir, ⇧↩ ise satır ekler.
+  - Mindy'nin bilmediği bir sebeple iki menü komutunun varsayılan kısayolu
+    aynı olursa, kullanıcıya giden sürüm çökmez: kısayolu boş bırakır.
+    Kullanıcı seçti (2026-12-09). Sebep: Format menüsündeki bazı
+    kısayolları macOS veriyor. Aşağıdakileri kullanıcı seçmedi:
+    - Menüde önce gelen komut kısayolu tutar, sonrakinin kısayolu boş kalır.
+    - Debug build açılırken bu çakışmada durur, böylece testler onu yakalar.

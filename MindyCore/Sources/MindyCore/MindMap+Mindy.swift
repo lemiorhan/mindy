@@ -93,6 +93,7 @@ extension MindMap {
         self.themes = themes
         self.defaultTheme = defaultTheme
         background = file.background?.color
+        mainNodesUsePalette = file.mainNodesUsePalette
         dropUnusedThemes()
     }
 
@@ -105,7 +106,8 @@ extension MindMap {
             links: links.map(MindyLink.init),
             themes: themes.values.sorted { $0.id.value < $1.id.value }.map(MindyTheme.init),
             defaultTheme: defaultTheme.value,
-            background: background.map(MindyColor.init)
+            background: background.map(MindyColor.init),
+            mainNodesUsePalette: mainNodesUsePalette
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
@@ -205,6 +207,7 @@ private struct MindyFile: Codable {
     let themes: [MindyTheme]?
     let defaultTheme: String?
     let background: MindyColor?
+    let mainNodesUsePalette: Bool?
 }
 
 /// Fields left at their default are not written: no `false`, no `null`.

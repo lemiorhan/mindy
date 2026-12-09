@@ -85,7 +85,7 @@ extension MindMap {
             let level = levels[id]!
             if let color = nodes[id]!.color {
                 colors[id] = .own(color)
-            } else if from.count == 1, nodes[from[0]]!.isCenter, theme.palette?.colors.isEmpty == false {
+            } else if from.count == 1, nodes[from[0]]!.isCenter, mainNodesUsePalette ?? (theme.palette?.colors.isEmpty == false) {
                 colors[id] = .palette(targets[from[0]]!.firstIndex(of: id)!)
             } else if from.count == 1, theme[level].colorFlows {
                 colors[id] = colors[from[0]]!

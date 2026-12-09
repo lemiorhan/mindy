@@ -17,6 +17,11 @@ enum MainMenu {
         let menu = NSMenu(title: "Mindy")
         menu.addItem(withTitle: "About Mindy", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         menu.addItem(.separator())
+        // The class rather than its window controller: that reads the shortcuts, which are
+        // made from this menu once it is finished.
+        menu.addItem(withTitle: "Settings…", action: #selector(SettingsWindowController.showSettings(_:)), keyEquivalent: ",")
+            .target = SettingsWindowController.self
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Hide Mindy", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Mindy", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -110,7 +115,8 @@ enum MainMenu {
         return menu
     }
 
-    /// A submenu for each family. An item's tag is its marker's index in `Marker.all`.
+    /// A submenu for each family. An item's tag is its marker's index in `Marker.all`, and
+    /// its represented object the marker's id, which names its shortcut in `ShortcutSettings`.
     static func markerMenu(target: AnyObject? = nil) -> NSMenu {
         let menu = NSMenu(title: "Marker")
         for family in Marker.Family.allCases {
@@ -119,6 +125,7 @@ enum MainMenu {
                 let item = markers.addItem(withTitle: title(of: marker), action: #selector(CanvasView.chooseMarker(_:)), keyEquivalent: "")
                 item.target = target
                 item.tag = index
+                item.representedObject = marker.id
                 item.image = NSImage(size: NSSize(width: 16, height: 16), flipped: true) { rect in
                     Glyphs.draw(marker, in: rect, context: NSGraphicsContext.current!.cgContext)
                     return true

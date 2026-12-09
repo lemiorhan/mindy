@@ -78,6 +78,7 @@
       "target" : 1
     }
   ],
+  "mainNodesUsePalette" : false,
   "nodes" : [
     {
       "centerTitle" : "Plan",
