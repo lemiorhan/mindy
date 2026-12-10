@@ -2012,25 +2012,88 @@ Kabul kriterleri:
   konur. MCP'yi konuşan kısım `MindyCore`'da durur.
 - Sunucu sadece `127.0.0.1`'de açılır. Anahtarsız, yanlış anahtarlı ve
   `Origin` başlığı taşıyan istekler reddedilir.
-- Araçlar: haritayı ya da bir node'un altını okumak, değişiklik listesini
-  uygulamak (T22), ve rehberin bir bölümünü okumak (T26).
+- Araçlar: haritayı ya da bir node'un altını okumak, ve değişiklik listesini
+  uygulamak (T22). Rehberin bir bölümünü okuyan araç T26'da yazılır, çünkü
+  bölümlerin ne vereceği T26'nın işi.
 - Okuma aracı büyük haritada da listenin tamamını verir (`docs/kararlar.md`,
-  "Claude ve harita"). Claude Code'un dosyaya yazdığı cevabı Claude'un
-  izin sormadan okuyup okuyamadığı denenmedi. T25'in e2e testi sahte bir
-  komut kullandığı için bunu göremez. Sunucu çalışınca gerçek Claude Code ile
-  büyük bir haritada elle denenir.
+  "Claude ve harita"). Claude'un Claude Code'un dosyaya yazdığı cevabı izin
+  sormadan okuduğu `-p` modunda görüldü (aşağıda, "T23'ün sonucu").
+  Etkileşimli modda denenmedi.
 - Kullanıcı bir başlık yazarken ya da bir node'u sürüklerken uygulama
   bekler. Bekleme sınırı bir knob. Sınır aşılınca Claude'a "kullanıcı
   düzenliyor" cevabı döner.
 - Kayıttaki iki alan kaydedicinin cevabından geliyor, yani aynen
   gönderilemez: `mcp-session-id` başlığı (`spike-session`) ve `tools/call`'daki
-  araç adı (`ping`). Test bunların yerine sunucunun verdiği session id'yi ve
-  Mindy'nin bir aracını koyar. Gerisi aynen gider.
+  araç (`ping` ve argümanı). Sunucu session id vermez, o yüzden test bu
+  başlığı göndermez. Aracın yerine Mindy'nin bir aracını koyar. Gerisi aynen
+  gider.
 - `EVAL test=kontrat testi: T20'de Claude Code'dan kaydedilen istekler, iki
   alanı değiştirilerek sırayla sunucuya gönderiliyor, cevaplar MCP spec'ine
   uyuyor`
 - `EVAL test=invariant: anahtarsız, yanlış anahtarlı ve Origin başlıklı
   istekler hiçbir haritayı okumuyor ve değiştirmiyor`
+
+#### T23'ün sonucu (2026-12-10)
+
+- Yazıldı, hepsi `MindyCore`'da: `MCPServer.swift`, `MCPServer+Network.swift`,
+  `HTTPMessage.swift`, `MapChange+JSON.swift` ve `JSON.swift`. Kod isimleri
+  `CLAUDE.md`'de, sorulmadan seçilenler `docs/kararlar.md`, "Claude ve
+  harita"da.
+- Sunucu app'e henüz bağlanmadı, app'te açılmıyor. Bağlantı T25'te:
+  - Harita penceresi `MapHost` olur.
+  - `isUserEditing`'i app verir: başlık yazılıyor ya da node sürükleniyor.
+  - `apply` Claude'un undo adımını açar ya da sürdürür.
+- MCP spec'inden seçilenler. Kaynak modelcontextprotocol.io, 2025-11-25 ve
+  2026-07-28 sürümleri, 2026-12-10'da okundu:
+  - Sunucu 2025-11-25 sürümünü konuşur. `initialize` hangi sürümü isterse
+    istesin cevap bu sürümdür.
+  - `MCP-Protocol-Version` başlığı başka bir sürüm söylerse cevap gövdesiz
+    400. Claude Code ilk isteğini (`server/discover`) 2026-07-28 başlığıyla
+    gönderiyor. 2026-07-28 spec'ine göre gövdesiz 400 alan istemci
+    `initialize`'a döner. Gerçek Claude Code ile denendi, aşağıda.
+  - Sunucu session id vermez. Claude Code sonraki isteklerde session başlığı
+    göndermedi.
+  - GET ve DELETE 405. Bildirim (notification) ve istemcinin cevabı 202,
+    gövdesiz.
+  - Bilinmeyen araç JSON-RPC hatası -32602, bilinmeyen method -32601,
+    okunamayan JSON 400 ve -32700. Aracın kendi hatası `isError: true` olan
+    bir sonuç: reddedilen ya da okunamayan liste, bilinmeyen node, kullanıcının
+    düzenlemesi.
+- Gerçek Claude Code 2.1.341 ile denendi: `claude -p`, Haiku 5.5. Fixture
+  2.1.340'tan kaydedilmişti. Karşısında scratchpad'de bir program vardı.
+  Program MindyCore'un sunucusunu uydurma içerikli iki haritayla açıyordu.
+  Koşuların ikisinde araya istekleri kaydeden bir proxy kondu, biri
+  doğrudan sunucuya bağlandı.
+  - İstekler sırasıyla: `server/discover` 400, `initialize` 200,
+    `notifications/initialized` 202, GET 405, `tools/list` 200, sonra araç
+    çağrıları. Proxy kaydında görüldü.
+  - Küçük haritada Claude haritayı okudu. Etiketli tek bir listeyle iki node
+    ekledi, sonra yeniden okudu. Proxy'li ve doğrudan, ikisi de birer $0.008.
+    Proxy her isteği ayrı bir bağlantıyla iletiyordu. Claude Code'un
+    bağlantıyı yeniden kullanması sadece doğrudan koşuda sunucuya ulaştı.
+  - Büyük harita 1885 node'du, listesi 125.552 karakterdi. Claude Code cevabı
+    bir dosyaya yazdı. Claude dosyayı Read ile altı parçada, izin sormadan
+    okudu ve soruları doğru cevapladı. $0.068. Bu `-p` modunda, kullanıcının
+    Claude Code ayarlarıyla görüldü. Etkileşimli modda denenmedi.
+  - Claude aracı önce `ToolSearch` ile yükledi, T20'deki gibi.
+  - `tools/list` cevabı proxy kaydında 8.545 karakter. Çoğu `change_map`'in
+    şeması.
+- Sunucunun dinlediği yer `lsof` ile görüldü: sadece `127.0.0.1`. Testi
+  `theServerCannotBeReachedOnAnyOtherAddressOfThisMac`. Test önce bütün
+  adreslerden dinleyen bir kontrol soketiyle adrese ulaşılabildiğini
+  gösteriyor, sonra sunucunun o adreste ulaşılamadığını.
+- Testler `MCPServerTests`, `MCPNetworkTests` ve `MapChangeJSONTests`'te.
+  Kontrat testi `claudeCodesRecordedRequestsGetTheAnswersTheSpecAsksFor`,
+  invariant testi `noRequestWithoutTheRightKeyOrWithAnOriginReadsOrChangesTheMap`.
+  Kayıttaki başlıklar kaydedildiği gibi gönderiliyor, büyük harfleriyle.
+- Toplu mutation run'ında 34 mutant'ın hepsi öldü. Biri ilk koşuda
+  yaşamıştı: kaydı silinen pencere testte bellekten de gidiyordu. Test
+  pencereyi canlı tutacak şekilde düzeltildi.
+- Bekleme sınırının tutulduğunu testin üst süre sınırı gösteriyor. Sınırı 10
+  kat büyüten mutant ilk koşuda öldü. Ama bütün suite koşarken 150 ms'lik
+  bekleme bir kez 1,65 saniye sürdü, test düştü. Sebebin öteki testlerin
+  main actor'ı tutması olduğu doğrulanmadı. Üst sınır bu yüzden 5 saniye. Artık sınırı 100 kat büyüten mutant ölüyor, 10
+  kat büyüten yakalanmıyor.
 
 ### T24. Terminal paneli
 
@@ -2094,6 +2157,8 @@ Kabul kriterleri:
 - Değişiklik vurgusu: Claude'un eklediği ve değiştirdiği node'lar birkaç
   saniye işaretlenir. Ekran sadece ilk değişiklik görünmüyorsa oraya kayar.
   Seçim değişmez.
+- MCP ayarındaki adres `localhost` değil `127.0.0.1` olur, çünkü sunucu
+  sadece IPv4'te dinliyor (T23).
 - Session: dosya yolu ile session'ın eşlemesi `Library.json`'un yanında bir
   dosyada durur. Devam edemezse yeni bir session başlar. Kaydedilmemiş
   harita ilk kayda kadar hatırlanmaz.

@@ -252,7 +252,8 @@ _Kullanma_: canvas key
 
 ## Claude ile çalışmak
 
-Bu bölümdeki kavramlar henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
+Harita aracı ve anahtar `MindyCore`'da yazıldı, app'e henüz bağlanmadı.
+Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
 
 **Terminal paneli**:
 Bir harita penceresinde, o haritanın shell'ini ve Claude session'ını
@@ -270,6 +271,12 @@ Mindy'nin MCP sunucusunun Claude'a sunduğu araçlardan biri. Claude haritayı
 sadece bunlarla okur ve değiştirir. Bir çağrı birçok değişikliği birden
 taşıyabilir, ve ya bütünüyle uygulanır ya hiç uygulanmaz.
 _Kullanma_: tool, MCP fonksiyonu
+
+**Anahtar**:
+Mindy'nin MCP sunucusunun bir haritaya verdiği gizli yazı. Sunucuya gelen
+istek anahtarı taşır, sunucu da anahtardan hangi haritanın konuşulduğunu
+bilir. Bir anahtar başka bir haritaya ulaşmaz.
+_Kullanma_: token, şifre, API key
 
 **Rehber**:
 Claude'a giden harita kuralları: her session'da verilen kısa çekirdek, ve

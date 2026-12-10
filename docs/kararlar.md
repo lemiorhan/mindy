@@ -434,8 +434,9 @@ Kullanıcı bunları 2026-12-09'da istedi ve seçti.
 Kullanıcı bunları 2026-12-09'daki iki sorgu session'ında istedi ve seçti.
 "Önerildi" diye işaretlenenler kullanıcıya ayrıca sorulmadı. Claude önerdi,
 kullanıcı aynı gün hepsini bir özetle birlikte onayladı. 2026-12-10'da link
-yazısı ve harita araçlarının `MindyCore`'daki modeli yazıldı. Ötekiler henüz
-yazılmadı (`docs/plan.md`, "Üçüncü tur").
+yazısı, harita araçlarının `MindyCore`'daki modeli ve MCP sunucusu yazıldı.
+Sunucu app'e henüz bağlanmadı. Ötekiler henüz yazılmadı (`docs/plan.md`,
+"Üçüncü tur").
 
 ### Claude ve harita
 
@@ -517,6 +518,21 @@ yazılmadı (`docs/plan.md`, "Üçüncü tur").
 - Mindy'nin araçları önceden izinlidir. Mindy, Claude'u `mcp__mindy__*`
   izniyle başlatır. Dosya, shell ve web izinleri kullanıcının Claude Code
   ayarlarında kalır.
+- T23'te kullanıcıya sorulmadan seçilenler (2026-12-10):
+  - İki harita aracı var: haritayı okuyan `read_map` ve değişiklik listesini
+    uygulayan `change_map`.
+  - Bir değişikliğin türü, `MapChange`'in o türdeki case'inin adıyla yazılır,
+    örneğin `addNode`. Alanların adları `MapChange.schemas`'ta.
+  - Sadece rakamlardan oluşan bir yazı node id'si sayılır, çünkü Claude
+    id'leri sık sık tırnak içinde yazıyor. Bu yüzden bir etiket sadece
+    rakam olamaz.
+  - Bir değişiklikte ya da bir aracın argümanlarında tanınmayan bir alan
+    varsa liste reddedilir. Böylece yanlış yazılmış bir alan sessizce
+    atlanmaz.
+  - Kullanıcı düzenlerken değişiklik en çok `MCPServer.editWaitLimit` kadar
+    bekler. Okuma beklemez.
+  - Anahtarsız ya da yanlış anahtarlı istek 401, `Origin` taşıyan istek 403
+    alır. İkisinde de isteğin gövdesi beklenmez, bağlantı kapanır.
 
 ### Terminal paneli
 

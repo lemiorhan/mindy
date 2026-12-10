@@ -21,6 +21,9 @@ xcodegen generate
 - Model testleri UI açmaz:
   `swift test --package-path MindyCore`
   Tek bir test için sona `--filter <TestAdı>` eklenir.
+- `MCPNetworkTests` bir an bütün adreslerden dinleyen bir soket açar. Bu
+  Mac'te firewall açık, ve `swiftpm-testing-helper`'ın gelen bağlantı izni
+  var (2026-12-10). Test koşarken bir izin penceresi çıkarsa sebebi bu test.
 - Arşivin tamamında koşan testler sadece `MINDY_XMIND_ARCHIVE` verilince
   koşar, verilmezse atlanır. Aşağıdaki `<arşiv>`, arşiv klasörünün yolu
   ("XMind arşivi"):
@@ -99,8 +102,9 @@ xcodegen generate
 
 ## Kod nerede
 
-- `MindyCore/`: Model, kurallar, dosya formatı, XMind okuyucuları, yerleşim
-  ve tuvalin Core Animation katmanları. AppKit'e bağlı değil.
+- `MindyCore/`: Model, kurallar, dosya formatı, XMind okuyucuları, yerleşim,
+  tuvalin Core Animation katmanları ve Claude'un MCP sunucusu. AppKit'e bağlı
+  değil.
 - `Mindy/`: App. Doküman türleri `Mindy/Info.plist`'te elle yazılı.
   XcodeGen bu dosyaya dokunmuyor.
 - `MindyUITests/`: XCUITest ile uçtan uca testler.
@@ -192,6 +196,10 @@ yazıldıkları task'ta bu adı alır.
 | Harita aracının değişiklik listesi, ve listede önce açılan node'a etiket | `MapChange`, `NodeRef`, `apply(_:measurer:)` |
 | Reddedilen değişiklik listesinin nedeni | `MapChangeRejection` |
 | Haritanın Claude'a verilen girintili listesi | `outline(under:selection:linkSelection:)` |
+| MCP sunucusu, ve sunucunun okuyup değiştirdiği harita penceresi | `MCPServer`, `MapHost` |
+| Anahtar | `MCPServer.register(_:)`'ın döndüğü yazı |
+| Harita araçları | `read_map`, `change_map` (`MCPServer.tools`) |
+| Okunamayan değişiklik listesinin nedeni | `MapChangeReadError` |
 
 - Bir node'un yapı link'i verdiği node'ların sırası ayrı tutulmuyor. Sıra,
   yapı link'lerinin `MindMap.links` dizisindeki sırası.
