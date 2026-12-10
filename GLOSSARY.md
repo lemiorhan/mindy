@@ -253,7 +253,8 @@ _Kullanma_: canvas key
 ## Claude ile çalışmak
 
 Harita aracı ve anahtar `MindyCore`'da yazıldı, app'e henüz bağlanmadı.
-Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
+Terminal paneli app'te yazıldı, içinde henüz Claude başlamıyor. Ötekiler
+henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
 
 **Terminal paneli**:
 Bir harita penceresinde, o haritanın shell'ini ve Claude session'ını
@@ -265,6 +266,13 @@ _Kullanma_: konsol, Claude paneli, chat paneli
 Terminal panelinin Claude Code'u başlatmak için çalıştırdığı komut.
 Kullanıcı Settings penceresinde değiştirir, varsayılanı `claude`.
 _Kullanma_: Claude yolu, CLI ayarı
+
+**İstek**:
+Kullanıcının terminal panelinde Claude'a yazdığı bir mesaj, ve Claude'un
+onun üzerine yaptıkları. Claude Code'un UserPromptSubmit hook'uyla başlar,
+Stop hook'uyla biter. Bir istekte Claude'un haritada yaptıkları tek bir undo
+adımıdır.
+_Kullanma_: prompt, görev
 
 **Harita aracı**:
 Mindy'nin MCP sunucusunun Claude'a sunduğu araçlardan biri. Claude haritayı

@@ -2129,6 +2129,55 @@ Kabul kriterleri:
   çalışıyor ve çıktısı görünüyor; terminal paneli alta alınıp app yeniden
   açılınca altta duruyor`
 
+#### T24'ün sonucu (2026-12-10)
+
+- Settings'teki Claude komutu alanı T25'e kaldı. T24'te onu okuyan bir şey
+  yok, ilk kullanan T25.
+- Build: SwiftTerm, build sırasında kendi programını çalıştıran bir plugin
+  taşıyor. `xcodebuild` plugin'e güvenilmeden düşüyor. Kullanıcı Xcode'da bir
+  kez "Trust & Enable" dedi. Güven
+  `~/Library/org.swift.swiftpm/security/plugins.json`'a yazıldı, ondan sonra
+  `xcodebuild` de geçti. SwiftTerm'ün sürümü değişince güvenin yeniden
+  sorulup sorulmadığı doğrulanmadı.
+- `xcodebuild`, SwiftTerm'ün pin'lerini `MindyCore/Package.resolved`'a
+  yazıyor. Dosyanın değişme zamanı o build'in zamanıyla aynıydı. h,
+  swift-argument-parser ve swift-png de pin'li. SwiftTerm'ün
+  `Package.swift`'inde swift-png sadece Linux, Windows, WASI ve Android
+  için, swift-argument-parser sadece `termcast` aracı için. Debug build'in
+  `Mindy.debug.dylib`'inde `ArgumentParser`, `PNG`, `LZ77` ve `h`
+  modüllerinin sembolü yok (`nm`, her biri 0 satır).
+  `tools/release.sh` bu üçünü Credits kontrolünde atlıyor, SwiftTerm
+  `Mindy/Credits.html`'e girdi. Release build'de `nm` ile bakılmadı.
+- SwiftTerm'ün `performKeyEquivalent(with:)`'ı `public`, `open` değil. Yani
+  override edilemiyor. ⌘'siz tuşları terminali saran view yakalıyor.
+  SwiftTerm'ün kendi kodundaki not da AppKit'in tuşu penceredeki her view'a
+  sunduğunu söylüyor. T20'nin deneme app'iyle ölçüm koşulmadı, Mac boşta
+  değildi. Tuşun menüden önce terminale gittiğini UI testi gösterecek
+  (`TerminalTests`).
+- Terminalin yazısı accessibility'de okunuyor: Mindy terminal view'ının
+  değerini SwiftTerm'ün public `getBufferAsData()`'sından veriyor.
+- Shell `-zsh` adıyla başlayınca hem login hem etkileşimli. `-l`
+  gerekmiyor. Bir pty'de `[[ -o login ]]` ve `[[ -o interactive ]]` ile
+  görüldü.
+- Etkileşimli login zsh SIGHUP'la 3 saniye içinde kapandı, SIGTERM'le
+  kapanmadı. SwiftTerm'ün `terminate()`'i SIGTERM gönderiyor. Mindy bu
+  yüzden SIGHUP gönderiyor.
+- `MindyCore`'da `TerminalShell`: shell'in ortamı ve login adı. Testi
+  `TerminalShellTests`. Toplu mutation run'ında 7 mutant'ın 7'si öldü. Biri
+  toplu run'da build olmamıştı. Tek başına koşunca
+  `aShellIsStartedUnderItsNameWithADash` kırmızı oldu.
+- UI testleri yazıldı, build oluyor, koşulmadı: `TerminalTests`. Script
+  `/bin/sh` ile koşuyor ve tuşların byte'larını `cat -v` ile gösteriyor.
+  Shell'in kapandığını, script'in SIGHUP'ta yazdığı dosya gösteriyor.
+  Script, açıldığı klasörün adının sonunu yazıyor. Böylece shell'in
+  haritanın klasöründe açıldığını da gösteriyor.
+- Devir notu, tuval komutlarının testinin `CanvasCommand.allCases`'i
+  tarayacağını söylüyordu. Taramıyor: `CanvasCommand` app'te, UI testi onu
+  okuyamıyor. Test bugünkü üç tuşa (Tab, Return, Delete) adıyla basıyor.
+  Dördüncü bir tuval komutu bu testin dışında kalır.
+- Tuval artık her zaman bir `NSSplitView`'ın içinde. Alt yerleşim için. Fit,
+  mini harita ve ortalama UI testleri bundan sonra koşulmadı.
+
 ### T25. Claude'u başlatmak, hook'lar ve undo
 
 - **Arayüz:** Claude komutu Settings'ten gelir, varsayılanı `claude`. Mindy
@@ -2164,6 +2213,13 @@ Kabul kriterleri:
   harita ilk kayda kadar hatırlanmaz.
 - `EVAL test=model: istek açıkken gelen değişiklikler tek adım; kullanıcının
   değişikliği adımı kapatıyor; Stop gelmeyince sonraki istek adımı kapatıyor`
+- 2026-12-10'da, T24'ün UI testleri koşulmadan önce, sadece model yazıldı:
+  `ClaudeRequests`, testi `ClaudeRequestsTests`. Toplu mutation run'ında 6
+  mutant'ın 5'i ilk koşuda öldü. Stop'un adımı kapatmasını silen mutant
+  yaşadı. Testlerde Stop'tan sonra hep yeni bir istek geliyordu, o da adımı
+  kapatıyordu. Stop'tan sonra istek olmadan gelen değişikliğin yeni adım
+  açtığı eklendi, mutant öldü. Undo ve redo da kullanıcının değişikliği
+  sayılır: Claude'un sonraki değişikliği geri alınmış bir adıma girmemeli.
 - `EVAL test=e2e: sahte komut, Mindy'nin verdiği MCP ayarıyla sunucuya bir
   değişiklik listesi gönderiyor ve iki hook'u çağırıyor; harita değişiyor,
   tek bir ⌘Z hepsini geri alıyor`

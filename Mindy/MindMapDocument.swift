@@ -14,6 +14,7 @@ final class MindMapDocument: NSDocument {
     private weak var sidebarItem: NSSplitViewItem?
     private weak var inspector: InspectorViewController?
     private var toolbar: WindowToolbar?
+    private var terminal: TerminalPanel?
 
     /// Every undo step keeps a whole copy of the map (`docs/plan.md`, T8).
     override init() {
@@ -75,8 +76,14 @@ final class MindMapDocument: NSDocument {
             scrollView.leadingAnchor.constraint(equalTo: canvasArea.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: canvasArea.trailingAnchor),
         ])
+        // A plain split view, not a controller: a split view controller here would answer
+        // Show Sidebar and Show Inspector for the canvas, and it has neither.
+        let middle = NSSplitView()
+        middle.isVertical = false
+        middle.dividerStyle = .thin
+        middle.addArrangedSubview(canvasArea)
         let canvasController = NSViewController()
-        canvasController.view = canvasArea
+        canvasController.view = middle
         let sidebar = SidebarViewController()
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.minimumThickness = SidebarViewController.width
@@ -99,10 +106,15 @@ final class MindMapDocument: NSDocument {
         window.initialFirstResponder = canvasView
         sidebar.canvasView = canvasView
         inspector.canvasView = canvasView
+        terminal = TerminalPanel(document: self, canvasView: canvasView, split: split, middle: middle)
         window.layoutIfNeeded()
         fit(canvasView, in: scrollView)
         window.center()
-        addWindowController(NSWindowController(window: window))
+        // The terminal panel's own window is the document's too, so closing the map's must
+        // still close the document.
+        let windowController = NSWindowController(window: window)
+        windowController.shouldCloseDocument = true
+        addWindowController(windowController)
         DispatchQueue.main.async { [weak self] in
             self?.showImportReport(in: window) {
                 self?.offerLibraryChanges(in: window)
@@ -155,8 +167,29 @@ final class MindMapDocument: NSDocument {
         fit(canvasView, in: scrollView)
     }
 
+    @objc func toggleTerminal(_ sender: Any?) {
+        terminal?.toggle()
+    }
+
+    @objc func placeTerminal(_ sender: NSMenuItem) {
+        terminal?.place(TerminalPlacement(rawValue: sender.representedObject as! String)!)
+    }
+
+    override func close() {
+        terminal?.end()
+        super.close()
+    }
+
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
+        case #selector(toggleTerminal(_:)):
+            (item as? NSMenuItem)?.title = terminal?.isShown == true ? "Hide Terminal" : "Show Terminal"
+            return terminal != nil
+        case #selector(placeTerminal(_:)):
+            if let item = item as? NSMenuItem {
+                item.state = item.representedObject as? String == terminal?.placement.rawValue ? .on : .off
+            }
+            return terminal != nil
         case #selector(export(_:)):
             return canvasView.flatMap { CanvasExport(canvas: $0.inspected.canvas) } != nil
         case #selector(zoomIn(_:)):

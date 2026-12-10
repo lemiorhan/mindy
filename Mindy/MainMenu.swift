@@ -84,6 +84,13 @@ enum MainMenu {
             .keyEquivalentModifierMask = [.command, .control]
         menu.addItem(withTitle: "Show Inspector", action: #selector(NSSplitViewController.toggleInspector(_:)), keyEquivalent: "i")
             .keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: "Show Terminal", action: #selector(MindMapDocument.toggleTerminal(_:)), keyEquivalent: "")
+        let positions = NSMenu(title: "Terminal Position")
+        for (title, placement) in [("Right", TerminalPlacement.right), ("Bottom", .bottom), ("Separate Window", .window)] {
+            positions.addItem(withTitle: title, action: #selector(MindMapDocument.placeTerminal(_:)), keyEquivalent: "")
+                .representedObject = placement.rawValue
+        }
+        menu.addItem(withTitle: positions.title, action: nil, keyEquivalent: "").submenu = positions
         menu.addItem(.separator())
         menu.addItem(withTitle: "Zoom In", action: #selector(MindMapDocument.zoomIn(_:)), keyEquivalent: "+")
         menu.addItem(withTitle: "Zoom Out", action: #selector(MindMapDocument.zoomOut(_:)), keyEquivalent: "-")

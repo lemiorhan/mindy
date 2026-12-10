@@ -20,14 +20,17 @@ xcodegen generate
 xcodebuild -quiet -project Mindy.xcodeproj -scheme Mindy -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$build/xcode" build
 
-# Every package Package.resolved pins is built into the app, and Credits.html carries its
-# license. This only checks that Credits.html names each package.
+# Credits.html carries the license of every package Package.resolved pins but those in
+# not_in_app: SwiftTerm pins them for its tools and for Linux, and the app links none of
+# them (docs/plan.md, T24). This only checks that Credits.html names each package.
+not_in_app="h swift-argument-parser swift-png"
 packages=$(sed -n 's/.*"identity" *: *"\([^"]*\)".*/\1/p' MindyCore/Package.resolved)
 [ -n "$packages" ] || {
   echo "release.sh: no packages found in MindyCore/Package.resolved" >&2
   exit 1
 }
 for package in $packages; do
+  case " $not_in_app " in *" $package "*) continue ;; esac
   grep -qi "$package" "$app/Contents/Resources/Credits.html" || {
     echo "release.sh: Mindy/Credits.html does not name $package" >&2
     exit 1

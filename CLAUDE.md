@@ -18,6 +18,13 @@ değiştiğinde önce bunu çalıştır:
 xcodegen generate
 ```
 
+App, terminali çizen SwiftTerm'e bağlı. SwiftTerm build sırasında kendi
+programını çalıştıran bir plugin taşıyor. `xcodebuild` bu plugin'e
+güvenilmeden düşüyor. Güven bir kez Xcode'da verilir: projeyi aç, ⌘B, çıkan
+pencerede "Trust & Enable". Xcode güveni
+`~/Library/org.swift.swiftpm/security/plugins.json`'a yazıyor, `xcodebuild`
+de oradan okuyor (2026-12-10). `-skipPackagePluginValidation` kullanılmaz.
+
 - Model testleri UI açmaz:
   `swift test --package-path MindyCore`
   Tek bir test için sona `--filter <TestAdı>` eklenir.
@@ -75,6 +82,10 @@ xcodegen generate
 - Kısayollar da aynı klasörde, `Shortcuts.json`'da durur. UI testleri onu
   `-MindyShortcuts <yol>` ile verir. `Launch.swift` yol verilmezse her
   açılışa ayrı, henüz olmayan bir dosya verir.
+- Terminal panelinin yeri bir defaults key'inde durur. UI testleri key'in
+  adını `-MindyTerminalPlacementKey` ile verir. `-MindyTerminalScript <yol>`
+  verilirse terminal paneli kullanıcının shell'i yerine o script'i
+  `/bin/sh` ile çalıştırır.
 - UI testlerinde yazı ve fare:
   - Bu Mac'te `typeText` her `i` harfini düşürüyor. Klavye düzeni
     Turkish-QWERTY-PC. Sebebin bu olduğu doğrulanmadı. Testte yazılan
@@ -200,6 +211,9 @@ yazıldıkları task'ta bu adı alır.
 | Anahtar | `MCPServer.register(_:)`'ın döndüğü yazı |
 | Harita araçları | `read_map`, `change_map` (`MCPServer.tools`) |
 | Okunamayan değişiklik listesinin nedeni | `MapChangeReadError` |
+| Terminal paneli, ve yeri | `TerminalPanel`, `TerminalPlacement` |
+| Terminal panelinin shell'i: ortamı ve login adı | `TerminalShell` |
+| İstek, ve Claude'un değişikliğinin hangi undo adımına girdiği | `ClaudeRequests` |
 
 - Bir node'un yapı link'i verdiği node'ların sırası ayrı tutulmuyor. Sıra,
   yapı link'lerinin `MindMap.links` dizisindeki sırası.

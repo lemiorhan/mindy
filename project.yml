@@ -11,6 +11,9 @@ settings:
 packages:
   MindyCore:
     path: MindyCore
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm.git
+    exactVersion: 1.99.6
 targets:
   Mindy:
     type: application
@@ -20,6 +23,8 @@ targets:
     dependencies:
       - package: MindyCore
         product: MindyCore
+      - package: SwiftTerm
+        product: SwiftTerm
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.lemiorhan.mindy

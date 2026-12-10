@@ -434,9 +434,9 @@ Kullanıcı bunları 2026-12-09'da istedi ve seçti.
 Kullanıcı bunları 2026-12-09'daki iki sorgu session'ında istedi ve seçti.
 "Önerildi" diye işaretlenenler kullanıcıya ayrıca sorulmadı. Claude önerdi,
 kullanıcı aynı gün hepsini bir özetle birlikte onayladı. 2026-12-10'da link
-yazısı, harita araçlarının `MindyCore`'daki modeli ve MCP sunucusu yazıldı.
-Sunucu app'e henüz bağlanmadı. Ötekiler henüz yazılmadı (`docs/plan.md`,
-"Üçüncü tur").
+yazısı, harita araçlarının `MindyCore`'daki modeli, MCP sunucusu ve terminal
+paneli yazıldı. Sunucu app'e henüz bağlanmadı, terminal panelinde Claude
+henüz başlamıyor. Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
 
 ### Claude ve harita
 
@@ -582,6 +582,34 @@ Sunucu app'e henüz bağlanmadı. Ötekiler henüz yazılmadı (`docs/plan.md`,
   terminal paneli seçiliyken çalışmaz (önerildi).
 - Terminali SwiftTerm çizer. Önce bir denemeyle doğrulanır, sonra tam bir
   sürüme pin'lenir.
+- T24'te kullanıcıya sorulmadan seçilenler (2026-12-10):
+  - "Alt", tuvalin altı. Terminal paneli kenar çubuğu ile özellik paneli
+    arasında, tuvalle aynı genişlikte durur.
+  - Terminal paneli açılınca klavye terminale geçer. Terminal seçiliyken
+    panel gizlenirse klavye tuvale döner.
+  - ⌘ olmayan her tuş, ⌃'li ya da ⌃'siz, terminal seçiliyken menüden önce
+    terminale gider. Yani menü komutuna verilmiş bir F tuşu da o sırada
+    çalışmaz.
+  - ⌘ ile ⌃ birlikte basılınca tuş ⌘'li sayılır ve menüye gider. Örnek: Show
+    Sidebar, ⌃⌘S.
+  - Menüde karşılığı olmayan bir ⌘ tuşunu Mindy yakalamaz, SwiftTerm'e
+    bırakır.
+  - Shell, Terminal'deki gibi kullanıcının login shell'i olarak açılır.
+    bash kullanan biri için bu, `.bashrc`'yi değil `.bash_profile`'ı okumak
+    demek.
+  - Shell'in ortamı app'in ortamıdır. Mindy bir Claude Code session'ından
+    açılmışsa o session'ın değişkenleri çıkarılır. `LANG` yoksa
+    `en_US.UTF-8` verilir.
+  - Shell çıkınca terminalde "[Process completed]" yazar. Terminal paneli
+    bir sonraki açılışında yeni bir shell başlatır.
+  - Harita penceresi kapanınca Mindy shell'e SIGHUP gönderir, Terminal gibi.
+    Etkileşimli zsh SIGTERM'ü yok sayıyor (`docs/plan.md`, T24).
+  - Terminal panelinin ayrı penceresi kapanınca panel gizlenir. Harita
+    penceresi kapanınca o pencere de kapanır.
+  - Terminalin renkleri macOS'un yazı renkleridir, koyu modu izler. Koyu
+    modu izlediği doğrulanmadı.
+  - Panelin ilk genişliği sağda 420, ilk yüksekliği altta 220 punto.
+    Kullanıcının sürükleyerek verdiği boyut hatırlanmaz.
 
 ### Harita kuralları
 

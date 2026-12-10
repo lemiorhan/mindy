@@ -8,6 +8,7 @@ extension NSToolbarItem.Identifier {
     static let insertImage = Self("insertImage")
     static let zoom = Self("zoom")
     static let export = Self("export")
+    static let terminal = Self("terminal")
 }
 
 /// The user can rearrange the toolbar, and the arrangement is saved under the toolbar's
@@ -38,7 +39,7 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
             .toggleSidebar, .sidebarTrackingSeparator, .addNode, .addSiblingNode, .drawLink, .marker, .insertImage,
-            .flexibleSpace, .zoom, .export, .inspectorTrackingSeparator, .toggleInspector,
+            .flexibleSpace, .zoom, .export, .terminal, .inspectorTrackingSeparator, .toggleInspector,
         ]
     }
 
@@ -65,6 +66,9 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
         case .export:
             button(identifier, "Export", symbol: "square.and.arrow.up", toolTip: "Export the map as PNG or PDF",
                    action: #selector(MindMapDocument.export(_:)), target: nil)
+        case .terminal:
+            button(identifier, "Terminal", symbol: "terminal", toolTip: "Show or hide the terminal",
+                   action: #selector(MindMapDocument.toggleTerminal(_:)), target: nil)
         case .marker:
             markerItem()
         case .zoom:

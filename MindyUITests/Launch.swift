@@ -15,16 +15,22 @@ extension XCUIApplication {
     ///
     /// `shortcuts` stands in for the user's shortcuts. Without it every launch gets a file
     /// of its own that is not there yet, so it starts with the defaults.
+    ///
+    /// The terminal panel's placement is kept under `terminalPlacement`, a defaults key of
+    /// the tests' own. A test that moves the panel names a key of its own and chooses the
+    /// placement it starts from, so no other test finds the panel moved. The panel runs
+    /// `terminalScript` with `/bin/sh`, or the user's shell when there is none.
     @MainActor
     func launch(
         library: URL, opening files: [URL] = [], toolbar: String = "MindyUITests", savingToolbar: Bool = false, dark: Bool = false,
-        shortcuts: URL? = nil
+        shortcuts: URL? = nil, terminalPlacement: String = "MindyUITestsTerminalPlacement", terminalScript: URL? = nil
     ) {
         let shortcuts = shortcuts ?? FileManager.default.temporaryDirectory.appending(path: "shortcuts-\(UUID().uuidString).json")
         launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", library.path, "-MindyToolbar", toolbar,
                            "-AppleShowScrollBars", "Always", "-MindyAppearance", dark ? "Dark" : "Light",
-                           "-MindyShortcuts", shortcuts.path]
+                           "-MindyShortcuts", shortcuts.path, "-MindyTerminalPlacementKey", terminalPlacement]
             + (savingToolbar ? [] : ["-MindyToolbarDoesNotSave", "YES"])
+            + (terminalScript.map { ["-MindyTerminalScript", $0.path] } ?? [])
             + files.map(\.path)
         launch()
     }
