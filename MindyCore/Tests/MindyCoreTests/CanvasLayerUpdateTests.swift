@@ -37,6 +37,7 @@ private struct Shown: Equatable {
 
     let nodes: [NodeID: NodeLayer]
     let centerTitles: [NodeID: NodeLayer]
+    let linkTexts: [LinkID: NodeLayer]
     let foldBadges: [NodeID: BadgeLayer]
     let relationships: [LinkID: [ShapeLayer]]
     let structuralLinks: [ShapeLayer]
@@ -50,6 +51,7 @@ private struct Shown: Equatable {
         }
         nodes = layer.nodeLayers.mapValues(describe)
         centerTitles = layer.centerTitleLayers.mapValues(describe)
+        linkTexts = layer.linkTextLayers.mapValues(describe)
         foldBadges = layer.foldBadgeLayers.mapValues { BadgeLayer(frame: $0.frame, count: $0.count, color: $0.color) }
         relationships = layer.relationshipLayers.mapValues { [ShapeLayer($0.line), ShapeLayer($0.arrowhead)] }
         structuralLinks = layer.structuralLinkLayers.map(ShapeLayer.init)
@@ -64,6 +66,9 @@ private struct Shown: Equatable {
         }
         for (id, text) in layer.centerTitleLayers {
             names[ObjectIdentifier(text)] = "center title \(id.value)"
+        }
+        for (id, text) in layer.linkTextLayers {
+            names[ObjectIdentifier(text)] = "link text \(id.value)"
         }
         for (id, badge) in layer.foldBadgeLayers {
             names[ObjectIdentifier(badge)] = "fold badge \(id.value)"
@@ -104,6 +109,7 @@ struct CanvasLayerUpdateTests {
         var colorChanges = 0
         var contentChanges = 0
         var badges = 0
+        var linkTexts = 0
         var reusedLayers = 0
         for seed in UInt64(1)...30 {
             var rng = SplitMix64(seed: seed)
@@ -147,8 +153,10 @@ struct CanvasLayerUpdateTests {
                 #expect(Shown(layer) == Shown(scratch), "seed \(seed)")
                 reusedLayers += layer.nodeLayers.filter { before[$0.key] === $0.value }.count
                 badges += layer.foldBadgeLayers.count
+                linkTexts += layer.linkTextLayers.count
             }
         }
+        #expect(linkTexts > 100)
         #expect(titleChanges > 100)
         #expect(colorChanges > 100)
         #expect(contentChanges > 100)
@@ -281,5 +289,10 @@ struct CanvasLayerUpdateTests {
         layer.update(to: freshCanvas(map, &measurer))
         #expect(layer.nodeLayers[inside]?.contentsScale == 6)
         #expect(layer.nodeLayers[outside]?.contentsScale == 1)
+
+        let link = try map.drawLink(from: inside, to: map.addFreeNode(at: CGPoint(x: 150, y: 50)))
+        try map.setText("feeds", ofLink: link)
+        layer.update(to: freshCanvas(map, &measurer))
+        #expect(layer.linkTextLayers[link]?.contentsScale == 6)
     }
 }

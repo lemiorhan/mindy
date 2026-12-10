@@ -64,15 +64,16 @@ extension Canvas {
         return map.structuralTargets(of: id).filter { !map.isPinned($0) && (boxes[$0].map { $0.midX >= middle } ?? false) }.count
     }
 
-    /// The link drawn on top within `tolerance` of `point`. Relationship links are drawn
-    /// over structural ones, and a later link over an earlier one.
+    /// The link drawn on top within `tolerance` of `point`. Link texts are drawn over
+    /// relationship links, those over structural ones, and a later link over an earlier one.
     public func link(at point: CGPoint, tolerance: CGFloat) -> LinkID? {
         let near = { (curve: Curve?) -> Bool in
             guard let curve else { return false }
             return curve.path.copy(strokingWithWidth: tolerance * 2, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
         }
         let links = map.links.reversed()
-        return links.first(where: { near(relationshipLinks[$0.id]) })?.id ?? links.first(where: { near(structuralLinks[$0.id]) })?.id
+        return links.first(where: { linkTexts[$0.id]?.contains(point) == true })?.id
+            ?? links.first(where: { near(relationshipLinks[$0.id]) })?.id ?? links.first(where: { near(structuralLinks[$0.id]) })?.id
     }
 
     /// Where dropping `node` at `point` would put it in the order of one of its sources.

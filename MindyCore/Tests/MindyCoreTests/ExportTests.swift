@@ -95,7 +95,7 @@ private struct Pixels {
 
 @Suite("Export")
 struct ExportTests {
-    @Test func aPDFKeepsEveryTitleTheCanvasShowsAsTextAndLeavesOutWhatAFoldHides() throws {
+    @Test func aPDFKeepsEveryTitleAndLinkTextTheCanvasShowsAsTextAndLeavesOutWhatAFoldHides() throws {
         var map = MindMap()
         let center = newCenter(&map, "Budget plan")
         try map.setCenterTitle("Sheet one", of: center)
@@ -105,14 +105,15 @@ struct ExportTests {
         let tax = tab(&map, from: center, "Tax")
         _ = tab(&map, from: tax, "VAT")
         map.setFolded(true, node: tax)
-        _ = try map.drawLink(from: rent, to: tax)
+        let paidFrom = try map.drawLink(from: rent, to: tax)
+        try map.setText("Paid from", ofLink: paidFrom)
         let free = map.addFreeNode(at: CGPoint(x: 0, y: 300))
         map.setTitle("Loose note", of: free)
         var measurer = NodeMeasurer()
 
         let pdf = try text(of: try #require(CanvasExport(canvas: Canvas(map: map, measurer: &measurer))).pdfData())
 
-        for title in ["Sheet one", "Budget plan", "Costs and Işık", "Rent", "Tax", "Loose note"] {
+        for title in ["Sheet one", "Budget plan", "Costs and Işık", "Rent", "Tax", "Loose note", "Paid from"] {
             #expect(pdf.contains(title), "\(title)")
         }
         #expect(!pdf.contains("VAT"))

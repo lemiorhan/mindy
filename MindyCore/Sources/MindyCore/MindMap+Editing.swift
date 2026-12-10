@@ -5,8 +5,8 @@ import CoreGraphics
 ///
 /// In an unbalanced map no main node changes side unless it is dragged there
 /// (docs/kararlar.md, "Yerleşim"), so every command that adds a node to a map's stack
-/// or takes one out of it counts the map's right side again. `reorder` does not: its
-/// caller passes the right side the drag ends with.
+/// or takes one out of it counts the map's right side again. So does `reorder`, unless
+/// its caller passes the right side the drag ends with.
 extension MindMap {
     @discardableResult
     public mutating func addFreeNode(at place: CGPoint) -> NodeID {
@@ -122,8 +122,19 @@ extension MindMap {
 
     /// `rightCount`, when given, makes `source` an unbalanced map with that many nodes on
     /// its right: the caller knows which side the node was dropped on, and which side
-    /// the others stand on.
+    /// the others stand on. Without it the others keep their sides, and the node joins
+    /// the side of the node before it, as an added node does.
     public mutating func reorder(_ id: NodeID, under source: NodeID, to newIndex: Int, rightCount: Int? = nil) {
+        var sides = unbalancedMaps()
+        if let old = sides[source] {
+            let wasRight = old.stack.prefix(old.rightCount).contains(id)
+            sides[source] = MapSides(stack: old.stack.filter { $0 != id }, rightCount: old.rightCount - (wasRight ? 1 : 0))
+        }
+        defer {
+            if rightCount == nil {
+                keepSides(sides)
+            }
+        }
         let order = links.indices.filter { links[$0].isStructural && links[$0].source == source }
         guard let current = order.first(where: { links[$0].target == id }) else {
             preconditionFailure("Node \(id.value) receives no structural link from \(source.value)")
@@ -215,6 +226,13 @@ extension MindMap {
         links[linkIndex(id)].style = style
     }
 
+    /// An empty text removes it.
+    public mutating func setText(_ text: String?, ofLink id: LinkID) throws(EditRejection) {
+        let index = linkIndex(id)
+        guard !links[index].isStructural else { throw .textNeedsRelationshipLink }
+        links[index].text = text?.isEmpty == false ? text : nil
+    }
+
     public mutating func setCenterTitle(_ title: String?, of id: NodeID) throws(EditRejection) {
         guard nodes[id]!.isCenter else { throw .centerTitleNeedsCenter }
         nodes[id]!.centerTitle = title
@@ -263,6 +281,7 @@ extension MindMap {
         }
         links.remove(at: index)
         link.isStructural = true
+        link.text = nil
         links.append(link)
     }
 

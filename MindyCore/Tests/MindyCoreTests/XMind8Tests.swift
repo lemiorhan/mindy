@@ -122,7 +122,8 @@ struct XMind8Tests {
         let relationship = try #require(map.links.first { !$0.isStructural })
         #expect(relationship.sourceControlPoint == .polar(amount: 0.3, angle: 0.5))
         #expect(relationship.targetControlPoint == .offset(CGPoint(x: 40, y: 50)))
-        #expect(old.skipped == ["Custom widths": 1, "Numbering": 1, "Relationship titles": 1])
+        #expect(relationship.text == "uses")
+        #expect(old.skipped == ["Custom widths": 1, "Numbering": 1])
     }
 
     /// The parts of XMind 8 the converter does not know: they stand for what a later

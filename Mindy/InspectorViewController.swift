@@ -54,6 +54,7 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         return box
     }()
     private let webAddress = NSTextField(string: "")
+    private let linkText = NSTextField(string: "")
     private let noteScroll = NSTextView.scrollableTextView()
     private var note: NSTextView { noteScroll.documentView as! NSTextView }
 
@@ -71,9 +72,10 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         for field in [Field.color, .fill, .text, .border, .link] {
             grid.addRow(with: [label(field.title), colorRow(field)])
         }
+        grid.addRow(with: [label("Link Text"), textField(linkText, "linkText", #selector(linkTextEntered(_:)))])
         grid.addRow(with: [label("Web Address"), webAddressField()])
         grid.addRow(with: [label("Note"), noteView()])
-        for index in [0, 4] {
+        for index in [0, 5] {
             grid.row(at: index).topPadding = index == 0 ? 0 : 12
             grid.cell(atColumnIndex: 0, rowIndex: index).contentView.map { ($0 as? NSTextField)?.font = .boldSystemFont(ofSize: 0) }
         }
@@ -136,15 +138,19 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         return stack
     }
 
-    /// Applied on Return and when the field loses the keyboard.
     private func webAddressField() -> NSView {
-        webAddress.setAccessibilityIdentifier("webAddress")
-        webAddress.placeholderString = "None"
-        webAddress.target = self
-        webAddress.action = #selector(webAddressEntered(_:))
-        webAddress.cell?.sendsActionOnEndEditing = true
-        webAddress.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        return webAddress
+        textField(webAddress, "webAddress", #selector(webAddressEntered(_:)))
+    }
+
+    /// Applied on Return and when the field loses the keyboard.
+    private func textField(_ field: NSTextField, _ identifier: String, _ action: Selector) -> NSView {
+        field.setAccessibilityIdentifier(identifier)
+        field.placeholderString = "None"
+        field.target = self
+        field.action = action
+        field.cell?.sendsActionOnEndEditing = true
+        field.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        return field
     }
 
     /// Applied when the note loses the keyboard.
@@ -179,6 +185,11 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
             webAddress.stringValue = single?.webAddress ?? ""
         }
         webAddress.isEnabled = single != nil
+        let singleRelationship = links.count == 1 ? canvas.map.link(links.first!).flatMap { $0.isStructural ? nil : $0 } : nil
+        if linkText.currentEditor() == nil {
+            linkText.stringValue = singleRelationship?.text ?? ""
+        }
+        linkText.isEnabled = singleRelationship != nil
         if view.window?.firstResponder !== note {
             note.string = single?.note ?? ""
         }
@@ -341,6 +352,14 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         }
     }
 
+    @objc private func linkTextEntered(_ sender: NSTextField) {
+        guard let canvasView, canvasView.inspected.links.count == 1, let link = canvasView.inspected.links.first else { return }
+        let text = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        canvasView.editFromInspector("Link Text", field: "linkText", continuing: false) { (map) throws(EditRejection) in
+            try map.setText(text, ofLink: link)
+        }
+    }
+
     func textDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextView === note else { return }
         noteEntered()
@@ -353,11 +372,14 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         }
     }
 
-    /// The note and the web address are applied when they lose the keyboard, which
-    /// saving does not wait for.
+    /// The note, the web address and the link text are applied when they lose the
+    /// keyboard, which saving does not wait for.
     func commitTyping() {
         if webAddress.currentEditor() != nil {
             webAddressEntered(webAddress)
+        }
+        if linkText.currentEditor() != nil {
+            linkTextEntered(linkText)
         }
         if note.window?.firstResponder === note {
             noteEntered()

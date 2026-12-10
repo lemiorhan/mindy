@@ -188,6 +188,39 @@ struct EditingRulesTests {
         #expect(map.structuralSources(of: b).isEmpty)
     }
 
+    @Test func aRelationshipLinkTakesTextAndAnEmptyTextRemovesIt() throws {
+        var map = MindMap()
+        let a = map.addFreeNode(at: .zero)
+        let b = map.addFreeNode(at: CGPoint(x: 100, y: 0))
+        let link = try map.drawLink(from: a, to: b)
+        try map.setText("feeds", ofLink: link)
+        #expect(map.link(link)?.text == "feeds")
+        try map.setText("", ofLink: link)
+        #expect(map.link(link)?.text == nil)
+    }
+
+    @Test func aStructuralLinkTakesNoText() {
+        var map = MindMap()
+        let a = map.addFreeNode(at: .zero)
+        let b = map.tab(from: a)
+        let link = map.links[0].id
+        let before = map
+        #expect(throws: EditRejection.textNeedsRelationshipLink) { try map.setText("feeds", ofLink: link) }
+        #expect(map == before)
+        #expect(map.structuralSources(of: b) == [a])
+    }
+
+    @Test func aRelationshipLinkThatJoinsTheStructureLosesItsText() throws {
+        var map = MindMap()
+        let a = map.addFreeNode(at: .zero)
+        let b = map.addFreeNode(at: CGPoint(x: 100, y: 0))
+        let link = try map.drawLink(from: a, to: b)
+        try map.setText("feeds", ofLink: link)
+        try map.setStructural(true, link: link, places: [:])
+        #expect(map.link(link)?.isStructural == true)
+        #expect(map.link(link)?.text == nil)
+    }
+
     @Test func aNodeCannotLinkToItself() {
         var map = MindMap()
         let a = map.addFreeNode(at: .zero)

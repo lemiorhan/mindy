@@ -5,6 +5,7 @@ public enum EditRejection: Error, Equatable, Sendable {
     case centerTitleNeedsCenter
     case ownThemeNeedsCenterOrFreeNode
     case mapLayoutNeedsCenterOrFreeNode
+    case textNeedsRelationshipLink
 
     public var message: String {
         switch self {
@@ -20,6 +21,8 @@ public enum EditRejection: Error, Equatable, Sendable {
             "Only a central node or a free node can choose its own theme."
         case .mapLayoutNeedsCenterOrFreeNode:
             "Only a central node or a free node can lay out as a map."
+        case .textNeedsRelationshipLink:
+            "Only a relationship link can have text."
         }
     }
 }

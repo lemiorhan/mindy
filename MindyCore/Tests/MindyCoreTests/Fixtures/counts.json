@@ -7,6 +7,7 @@
     "markers": 0,
     "nodes": 40,
     "notes": 0,
+    "relationshipTexts": 0,
     "relationships": 1,
     "webAddresses": 0
   },
@@ -18,6 +19,7 @@
     "markers": 0,
     "nodes": 769,
     "notes": 0,
+    "relationshipTexts": 0,
     "relationships": 1,
     "webAddresses": 0
   },
@@ -29,6 +31,7 @@
     "markers": 1,
     "nodes": 650,
     "notes": 1,
+    "relationshipTexts": 20,
     "relationships": 29,
     "webAddresses": 0
   },
@@ -40,6 +43,7 @@
     "markers": 0,
     "nodes": 283,
     "notes": 0,
+    "relationshipTexts": 0,
     "relationships": 0,
     "webAddresses": 1
   },
@@ -51,6 +55,7 @@
     "markers": 0,
     "nodes": 372,
     "notes": 0,
+    "relationshipTexts": 0,
     "relationships": 0,
     "webAddresses": 0
   },
@@ -62,6 +67,7 @@
     "markers": 0,
     "nodes": 93,
     "notes": 0,
+    "relationshipTexts": 0,
     "relationships": 21,
     "webAddresses": 0
   },
@@ -73,6 +79,7 @@
     "markers": 0,
     "nodes": 555,
     "notes": 0,
+    "relationshipTexts": 0,
     "relationships": 0,
     "webAddresses": 0
   }

@@ -217,21 +217,29 @@ final class MindMapDocument: NSDocument {
         canvasView.centerMap()
     }
 
+    /// AppKit reads on the main thread while `canConcurrentlyReadDocuments(ofType:)`
+    /// returns false, which Mindy does not override.
     override func read(from data: Data, ofType typeName: String) throws {
         switch typeName {
         case Self.mindyType:
+            let decoded: MindMap
             do {
-                map = try MindMap(mindy: data)
+                decoded = try MindMap(mindy: data)
             } catch {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedFailureReasonErrorKey: error.message])
             }
+            MainActor.assumeIsolated { map = decoded }
         case Self.xmindType:
+            let imported: XMindImport
             do {
-                let imported = try XMindImport(data: data)
-                map = imported.map
-                importReport = imported.skipped
+                imported = try XMindImport(data: data)
             } catch {
                 throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedFailureReasonErrorKey: error.message])
+            }
+            let (decoded, skipped) = (imported.map, imported.skipped)
+            MainActor.assumeIsolated {
+                map = decoded
+                importReport = skipped
             }
         default:
             throw CocoaError(.featureUnsupported)

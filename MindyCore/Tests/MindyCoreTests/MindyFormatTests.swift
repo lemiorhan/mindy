@@ -110,10 +110,12 @@ private func contractMap() -> MindMap {
     curved.style = LinkStyle(color: RGBAColor(red: 0, green: 0.5, blue: 1, alpha: 0.5), width: 2, pattern: .dot, sourceArrow: .dot, targetArrow: ArrowShape.none)
     curved.sourceControlPoint = .offset(CGPoint(x: 30, y: -12.5))
     curved.targetControlPoint = .polar(amount: 0.5, angle: -0.25)
+    var titled = link(13, 9, 1, structural: false)
+    titled.text = "feeds\nback"
 
     var map = MindMap(
         nodes: [center, folded, twoLines, pinned, free, shared],
-        links: [link(5, 1, 4), link(3, 1, 2), link(7, 2, 6), colored, link(11, 8, 9), curved, link(13, 9, 1, structural: false)]
+        links: [link(5, 1, 4), link(3, 1, 2), link(7, 2, 6), colored, link(11, 8, 9), curved, titled]
     )
     map.themes = [ThemeID("ocean"): oceanTheme()]
     map.defaultTheme = ThemeID("ocean")
@@ -345,6 +347,9 @@ struct MindyFormatRejectionTests {
         BrokenMap(nodes: "{\"id\": 1, \(placed)}, {\"id\": 2, \(placed)}",
                   links: #"{"id": 3, "source": 1, "target": 2, "isStructural": true}, {"id": 4, "source": 1, "target": 2, "isStructural": true}"#,
                   reason: "two structural links go from node 1 to node 2."),
+        BrokenMap(nodes: "{\"id\": 1, \(placed)}, {\"id\": 2, \(placed)}",
+                  links: #"{"id": 3, "source": 1, "target": 2, "isStructural": true, "text": "uses"}"#,
+                  reason: "structural link 3 has text."),
         BrokenMap(nodes: "{\"id\": 1, \(placed), \"isCenter\": true}, {\"id\": 2, \(placed)}",
                   links: #"{"id": 3, "source": 2, "target": 1, "isStructural": true}"#,
                   reason: "center node 1 receives a structural link."),

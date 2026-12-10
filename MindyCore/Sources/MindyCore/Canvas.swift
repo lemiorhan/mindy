@@ -59,6 +59,14 @@ public struct Curve: Equatable, Sendable {
     private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
         hypot(b.x - a.x, b.y - a.y)
     }
+
+    /// The point halfway along a `.curve`, which is where a relationship link's text sits.
+    var cubicMiddle: CGPoint {
+        CGPoint(
+            x: (start.x + 3 * control1.x + 3 * control2.x + end.x) / 8,
+            y: (start.y + 3 * control1.y + 3 * control2.y + end.y) / 8
+        )
+    }
 }
 
 public struct Arrowhead: Equatable, Sendable {
@@ -95,12 +103,14 @@ public struct Canvas: Sendable {
     public let centerTitles: [NodeID: CGRect]
     public let structuralLinks: [LinkID: Curve]
     public let relationshipLinks: [LinkID: Curve]
+    /// The text of a drawn relationship link. It may cover a node; its fill keeps it readable.
+    public let linkTexts: [LinkID: CGRect]
     /// At the target end, and at the source end the same way round.
     public let arrowheads: [LinkID: Arrowhead]
     public let sourceArrowheads: [LinkID: Arrowhead]
     /// Only for a folded node that hides at least one node.
     public let foldBadges: [NodeID: FoldBadge]
-    /// Holds every box, center title, curve and fold badge. Null when nothing is drawn.
+    /// Holds every box, center title, curve, fold badge and link text. Null when nothing is drawn.
     public let bounds: CGRect
     /// Later nodes are drawn over earlier ones.
     let order: [NodeID]
@@ -110,14 +120,19 @@ public struct Canvas: Sendable {
     public init(map: MindMap, measurer: inout NodeMeasurer) {
         let looks = map.looks()
         let sizes = measurer.sizes(of: map, styles: looks.nodes.mapValues(\.textStyle))
-        self.init(map: map, looks: looks, sizes: sizes, centerTitleSizes: measurer.centerTitleSizes(of: map))
+        self.init(
+            map: map, looks: looks, sizes: sizes, centerTitleSizes: measurer.centerTitleSizes(of: map),
+            linkTextSizes: measurer.linkTextSizes(of: map)
+        )
     }
 
-    init(map: MindMap, sizes: [NodeID: CGSize], centerTitleSizes: [NodeID: CGSize]) {
-        self.init(map: map, looks: map.looks(), sizes: sizes, centerTitleSizes: centerTitleSizes)
+    init(map: MindMap, sizes: [NodeID: CGSize], centerTitleSizes: [NodeID: CGSize], linkTextSizes: [LinkID: CGSize] = [:]) {
+        self.init(map: map, looks: map.looks(), sizes: sizes, centerTitleSizes: centerTitleSizes, linkTextSizes: linkTextSizes)
     }
 
-    private init(map: MindMap, looks: Looks, sizes: [NodeID: CGSize], centerTitleSizes: [NodeID: CGSize]) {
+    private init(
+        map: MindMap, looks: Looks, sizes: [NodeID: CGSize], centerTitleSizes: [NodeID: CGSize], linkTextSizes: [LinkID: CGSize]
+    ) {
         let arrangement = map.arrangement(sizes: sizes, centerTitleSizes: centerTitleSizes)
         let boxes = arrangement.places.reduce(into: [NodeID: CGRect]()) { boxes, place in
             boxes[place.key] = Self.box(at: place.value, size: sizes[place.key]!)
@@ -153,10 +168,18 @@ public struct Canvas: Sendable {
         centerTitles = arrangement.centerTitles
         self.structuralLinks = structuralLinks
         self.relationshipLinks = relationshipLinks
+        linkTexts = linkTextSizes.reduce(into: [:]) { texts, text in
+            if let curve = relationshipLinks[text.key] {
+                texts[text.key] = Self.box(at: curve.cubicMiddle, size: text.value)
+            }
+        }
         self.arrowheads = arrowheads
         self.sourceArrowheads = sourceArrowheads
         foldBadges = arrangement.foldBadges
-        bounds = Self.bounds(boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, curves: structuralLinks, relationshipLinks)
+        bounds = Self.bounds(
+            boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, linkTexts: linkTexts,
+            curves: structuralLinks, relationshipLinks
+        )
         order = boxes.keys.sorted { $0.value < $1.value }
         downward = arrangement.downward
     }
@@ -187,18 +210,24 @@ public struct Canvas: Sendable {
         centerTitles = canvas.centerTitles.filter { nodes.contains($0.key) }
         structuralLinks = canvas.structuralLinks.filter { links.contains($0.key) }
         relationshipLinks = canvas.relationshipLinks.filter { links.contains($0.key) }
+        linkTexts = canvas.linkTexts.filter { links.contains($0.key) }
         arrowheads = canvas.arrowheads.filter { links.contains($0.key) }
         sourceArrowheads = canvas.sourceArrowheads.filter { links.contains($0.key) }
         foldBadges = canvas.foldBadges.filter { nodes.contains($0.key) }
-        bounds = Self.bounds(boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, curves: structuralLinks, relationshipLinks)
+        bounds = Self.bounds(
+            boxes: boxes, centerTitles: centerTitles, foldBadges: foldBadges, linkTexts: linkTexts,
+            curves: structuralLinks, relationshipLinks
+        )
         order = canvas.order.filter { nodes.contains($0) }
         downward = canvas.downward
     }
 
     private static func bounds(
-        boxes: [NodeID: CGRect], centerTitles: [NodeID: CGRect], foldBadges: [NodeID: FoldBadge], curves: [LinkID: Curve]...
+        boxes: [NodeID: CGRect], centerTitles: [NodeID: CGRect], foldBadges: [NodeID: FoldBadge], linkTexts: [LinkID: CGRect],
+        curves: [LinkID: Curve]...
     ) -> CGRect {
-        var bounds = (Array(boxes.values) + Array(centerTitles.values) + foldBadges.values.map(\.frame)).reduce(CGRect.null) { $0.union($1) }
+        var bounds = (Array(boxes.values) + Array(centerTitles.values) + foldBadges.values.map(\.frame) + Array(linkTexts.values))
+            .reduce(CGRect.null) { $0.union($1) }
         for curve in curves.flatMap(\.values) {
             bounds = bounds.union(curve.hull)
         }

@@ -174,6 +174,8 @@ public struct Link: Equatable, Sendable {
     public internal(set) var style = LinkStyle()
     public internal(set) var sourceControlPoint: ControlPoint?
     public internal(set) var targetControlPoint: ControlPoint?
+    /// Only a relationship link has one: joining the structure removes it.
+    public internal(set) var text: String?
 
     init(id: LinkID, source: NodeID, target: NodeID, isStructural: Bool) {
         self.id = id

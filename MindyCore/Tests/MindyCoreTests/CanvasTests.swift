@@ -311,6 +311,37 @@ struct CanvasTests {
         #expect(canvas.foldBadge(at: .zero) == nil)
     }
 
+    /// The two nodes are level and their default control points turn the same way, so
+    /// the line's middle is halfway between the nodes' borders: (50 + 250) / 2.
+    @Test func aLinksTextSitsHalfwayAlongItsLineAndCountsAsTheLinkForClicksAndBounds() throws {
+        var map = relationship(to: CGPoint(x: 300, y: 0), nil, nil)
+        let link = map.links[0].id
+        try map.setText("feeds", ofLink: link)
+        let canvas = Canvas(
+            map: map, sizes: map.nodes.mapValues { _ in nodeSize }, centerTitleSizes: [:],
+            linkTextSizes: [link: CGSize(width: 600, height: 16)]
+        )
+        let text = try #require(canvas.linkTexts[link])
+        #expect(abs(text.midX - 150) < 1e-9 && abs(text.midY) < 1e-9)
+        #expect(text.size == CGSize(width: 600, height: 16))
+        #expect(canvas.bounds.minX == text.minX)
+        #expect(canvas.link(at: CGPoint(x: -140, y: 5), tolerance: 0) == link)
+        #expect(canvas.part(from: []).linkTexts.isEmpty)
+        #expect(canvas.part(from: Set(map.nodes.keys)).linkTexts == canvas.linkTexts)
+    }
+
+    @Test func aStructuralLinkOrALinkWithoutTextHasNoTextOnTheCanvas() throws {
+        var map = relationship(to: CGPoint(x: 300, y: 0), nil, nil)
+        let center = map.links[0].source
+        map.tab(from: center)
+        var measurer = NodeMeasurer()
+        #expect(measurer.linkTextSizes(of: map).isEmpty)
+        #expect(Canvas(map: map, measurer: &measurer).linkTexts.isEmpty)
+        try map.setText("feeds", ofLink: map.links[0].id)
+        #expect(Array(measurer.linkTextSizes(of: map).keys) == [map.links[0].id])
+        #expect(Array(Canvas(map: map, measurer: &measurer).linkTexts.keys) == [map.links[0].id])
+    }
+
     /// Every relationship is drawn only because none in the fixtures has an end that folding hides.
     @Test func everyFixtureShowsEveryNodeFoldingLeavesAndEveryRelationshipItHas() throws {
         let folder = try #require(Bundle.module.url(forResource: "Fixtures", withExtension: nil))
@@ -364,6 +395,56 @@ struct CanvasLayerTests {
         for text in Array(layer.nodeLayers.values) + Array(layer.centerTitleLayers.values) {
             #expect(sublayers.contains(text))
         }
+    }
+
+    /// Its fill is the canvas's, so a node under it does not show through the text.
+    @Test func aLinksTextIsALayerOverItsLineFilledWithTheCanvasBackground() throws {
+        var map = relationship(to: CGPoint(x: 300, y: 0), nil, nil)
+        let link = map.links[0].id
+        try map.setText("feeds", ofLink: link)
+        let frame = CGRect(x: 130, y: -8, width: 40, height: 16)
+        let canvas = Canvas(
+            map: map, sizes: map.nodes.mapValues { _ in nodeSize }, centerTitleSizes: [:],
+            linkTextSizes: [link: frame.size]
+        )
+        let layer = CanvasLayer(canvas: canvas)
+        let text = try #require(layer.linkTextLayers[link])
+        #expect(text.text == "feeds")
+        #expect(abs(text.frame.midX - frame.midX) < 1e-9 && abs(text.frame.midY - frame.midY) < 1e-9)
+        #expect(text.look.fill == canvas.looks.background)
+        let sublayers = try #require(layer.sublayers)
+        let line = try #require(layer.relationshipLayers[link]).arrowhead
+        #expect(try #require(sublayers.firstIndex(of: text)) > (try #require(sublayers.firstIndex(of: line))))
+        for node in layer.nodeLayers.values {
+            #expect(try #require(sublayers.firstIndex(of: text)) > (try #require(sublayers.firstIndex(of: node))))
+        }
+    }
+
+    /// A map whose own canvas is dark does not turn in dark mode; a light one does. In
+    /// both cases the text is drawn on a dark fill and must be light.
+    @Test(arguments: [(RGBAColor(red: 0.1, green: 0.12, blue: 0.15), false), (RGBAColor(red: 1, green: 1, blue: 1), true)])
+    func aLinksTextIsLightOnADarkCanvasAndDarkOnALightOne(background: RGBAColor, isDark: Bool) throws {
+        var map = relationship(to: CGPoint(x: 300, y: 0), nil, nil)
+        let link = map.links[0].id
+        try map.setText("feeds", ofLink: link)
+        map.setBackground(background)
+        let canvas = Canvas(
+            map: map, sizes: map.nodes.mapValues { _ in nodeSize }, centerTitleSizes: [:],
+            linkTextSizes: [link: CGSize(width: 40, height: 16)]
+        )
+        let light = CanvasLayer(canvas: canvas)
+        let lightText = try #require(light.linkTextLayers[link]).look
+        let dark = CanvasLayer(canvas: canvas)
+        dark.isDark = isDark
+        dark.update(to: canvas)
+        let darkText = try #require(dark.linkTextLayers[link]).look
+        let brightness = { (color: RGBAColor) in 0.2126 * color.red + 0.7152 * color.green + 0.0722 * color.blue }
+        for look in [lightText, darkText] {
+            let fill = try #require(look.fill)
+            #expect(abs(brightness(look.text) - brightness(fill)) > 0.5, "\(look)")
+        }
+        #expect(brightness(try #require(darkText.fill)) < 0.3)
+        #expect(brightness(darkText.text) > 0.7)
     }
 
     /// The center title has no fill, so whatever is painted in its frame is its text.

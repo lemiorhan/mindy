@@ -73,6 +73,7 @@ private let twoSheets = """
 struct Counts: Decodable, Equatable, CustomStringConvertible {
     let nodes: Int
     let relationships: Int
+    let relationshipTexts: Int
     let freeNodes: Int
     let folded: Int
     let hidden: Int
@@ -86,6 +87,7 @@ struct Counts: Decodable, Equatable, CustomStringConvertible {
         let nodes = map.nodes.values
         self.nodes = nodes.count
         relationships = map.links.count { !$0.isStructural }
+        relationshipTexts = map.links.count { !$0.isStructural && $0.text != nil }
         freeNodes = map.nodes.keys.count { map.isFree($0) }
         folded = nodes.count(where: \.isFolded)
         hidden = map.hiddenNodes().count
@@ -98,7 +100,7 @@ struct Counts: Decodable, Equatable, CustomStringConvertible {
     }
 
     var description: String {
-        "\(nodes) nodes, \(relationships) relationships, \(freeNodes) free, \(folded) folded, \(hidden) hidden, "
+        "\(nodes) nodes, \(relationships) relationships, \(relationshipTexts) with text, \(freeNodes) free, \(folded) folded, \(hidden) hidden, "
             + "\(images) images, \(webAddresses) web addresses, \(notes) notes, \(markers) markers"
     }
 }
@@ -526,6 +528,7 @@ struct XMindFixtureTests {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".xmind") }
         #expect(!files.isEmpty)
         #expect(Set(files) == Set(expected.keys))
+        #expect(expected.values.contains { $0.relationshipTexts > 0 })
         for (name, counts) in expected.sorted(by: { $0.key < $1.key }) {
             let result = try XMindImport(data: Data(contentsOf: folder.appending(path: name)))
             #expect(Counts(result) == counts, "\(name)")
@@ -629,6 +632,7 @@ struct XMindArchiveContractTests {
             only Swift lists: \(listed.subtracting(expected.keys).sorted())
             """)
         var read = 0
+        var textedLinks = 0
         var layoutEvents = LayoutEvents()
         for (path, counts) in expected.sorted(by: { $0.key < $1.key }) {
             do {
@@ -636,6 +640,8 @@ struct XMindArchiveContractTests {
                 let map = result.map
                 #expect(Counts(result) == counts, "\(path)")
                 #expect(brokenInvariants(map) == [], "\(path)")
+                #expect(map.links.allSatisfy { $0.text?.isEmpty != true }, "\(path)")
+                textedLinks += map.links.count { $0.text != nil }
                 var measurer = NodeMeasurer()
                 let sizes = measurer.sizes(of: map)
                 #expect(brokenLayoutRules(map, sizes: sizes, centerTitleSizes: measurer.centerTitleSizes(of: map), &layoutEvents) == [], "\(path)")
@@ -646,6 +652,7 @@ struct XMindArchiveContractTests {
             }
         }
         #expect(read == expected.count)
+        #expect(textedLinks > 0)
         #expect(layoutEvents.unbalancedMapsUsingBothSides > 0)
         #expect(layoutEvents.balancedMapsNotSplitInHalf > 0)
         #expect(layoutEvents.treesMovedUp + layoutEvents.treesMovedDown > 0)

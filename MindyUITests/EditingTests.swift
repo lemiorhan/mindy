@@ -270,6 +270,72 @@ final class EditingTests: XCTestCase {
         XCTAssertEqual(labels.sorted(), ["alpha one", "beta two", "gamma three"])
     }
 
+    /// A relationship link's text is drawn where the link is, so clicking it selects the link.
+    @MainActor
+    func testALinkTextTypedInTheInspectorIsDrawnSavedAndShownAgainAfterReopening() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("top")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("under")
+        app.typeKey(.escape, modifierFlags: [])
+        choose("Draw Link", in: app)
+        canvas.descendants(matching: .layoutItem)["top"].click()
+
+        let field = app.textFields["linkText"]
+        field.click()
+        field.typeText("feeds back")
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(canvas.staticTexts["feeds back"].waitForExistence(timeout: 5))
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertEqual(savedLinkTexts(of: file), ["feeds back"])
+        app.terminate()
+
+        let reopened = launch(app, opening: file)
+        let text = reopened.staticTexts["feeds back"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.click()
+        XCTAssertEqual(app.textFields["linkText"].value as? String, "feeds back")
+    }
+
+    /// Saving does not wait for the field to lose the keyboard.
+    @MainActor
+    func testALinkTextStillBeingTypedIsSaved() throws {
+        let file = try emptyMap()
+        let app = XCUIApplication()
+        let canvas = launch(app, opening: file)
+        canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).doubleClick()
+        app.typeText("top")
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("under")
+        app.typeKey(.escape, modifierFlags: [])
+        choose("Draw Link", in: app)
+        canvas.descendants(matching: .layoutItem)["top"].click()
+
+        let field = app.textFields["linkText"]
+        field.click()
+        field.typeText("feeds back")
+        app.typeKey("s", modifierFlags: .command)
+        XCTAssertEqual(savedLinkTexts(of: file), ["feeds back"])
+    }
+
+    /// Waits until a saved link has text, since saving takes a moment.
+    private func savedLinkTexts(of file: URL) -> [String] {
+        var texts: [String] = []
+        let written = expectation(for: NSPredicate { _, _ in
+            guard let data = try? self.run("/usr/bin/unzip", ["-p", file.lastPathComponent, "map.json"], in: file.deletingLastPathComponent()),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let links = json["links"] as? [[String: Any]]
+            else { return false }
+            texts = links.compactMap { $0["text"] as? String }
+            return !texts.isEmpty
+        }, evaluatedWith: nil)
+        wait(for: [written], timeout: 10)
+        return texts
+    }
+
     /// Waits until the saved file has `count` links, since saving takes a moment.
     private func savedLinks(of file: URL, count: Int) throws -> [SavedLink] {
         var saved: [[String: Any]] = []

@@ -25,7 +25,7 @@ def write_zip(path, entries):
 
 
 ONE_TOPIC = json.dumps([{"id": "s", "title": "S", "rootTopic": topic("root")}])
-NOTHING = {"relationships": 0, "freeNodes": 0, "folded": 0, "hidden": 0, "images": 0, "webAddresses": 0, "notes": 0, "markers": 0}
+NOTHING = {"relationships": 0, "relationshipTexts": 0, "freeNodes": 0, "folded": 0, "hidden": 0, "images": 0, "webAddresses": 0, "notes": 0, "markers": 0}
 ONE_TOPIC_COUNTS = {**NOTHING, "nodes": 1}
 
 ONE_XML_TOPIC = (
@@ -35,7 +35,8 @@ ONE_XML_TOPIC = (
 
 # Two sheets. The first: Root has A (folded, holding B, which holds C) and D attached, and E
 # detached; E holds F. A has an image, B a web address, D a note and two markers. A title has a
-# reference to the NUL character, which XML 1.0 forbids. The second sheet: a lone root.
+# reference to the NUL character, which XML 1.0 forbids. Of the two relationships, one has text
+# and one an empty title. The second sheet: a lone root.
 XML_SHEETS = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0" xmlns:fo="http://www.w3.org/1999/XSL/Format"
  xmlns:svg="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink" version="2.0">
@@ -51,7 +52,7 @@ XML_SHEETS = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
   <topics type="detached"><topic id="e"><title>E</title><position svg:x="10" svg:y="20"/>
     <children><topics type="attached"><topic id="f"><title>F</title></topic></topics></children></topic></topics>
 </children></topic>
-<relationships><relationship end1="a" end2="d" id="r1"/><relationship end1="c" end2="e" id="r2"/></relationships>
+<relationships><relationship end1="a" end2="d" id="r1"><title>uses</title></relationship><relationship end1="c" end2="e" id="r2"><title></title></relationship></relationships>
 <title>Sheet 1</title></sheet>
 <sheet id="s2"><topic id="lone"><title>Lone</title></topic><title>Sheet 2</title></sheet>
 </xmap-content>"""
@@ -85,12 +86,16 @@ class CounterTests(unittest.TestCase):
                     summary=[topic("s")],
                     callout=[topic("k")],
                 ),
-                "relationships": [{"id": "r1", "end1Id": "a", "end2Id": "d"}, {"id": "r2", "end1Id": "c", "end2Id": "e"}],
+                "relationships": [
+                    {"id": "r1", "end1Id": "a", "end2Id": "d", "title": "uses"},
+                    {"id": "r2", "end1Id": "c", "end2Id": "e", "title": ""},
+                    {"id": "r3", "end1Id": "b", "end2Id": "a"},
+                ],
             },
             {"id": "s2", "title": "Two", "rootTopic": topic("lone")},
         ]
         write_zip(self.folder / "map.xmind", {"content.json": json.dumps(sheets)})
-        self.assertEqual(self.count(), {"map.xmind": {**NOTHING, "nodes": 9, "relationships": 2, "freeNodes": 1}})
+        self.assertEqual(self.count(), {"map.xmind": {**NOTHING, "nodes": 9, "relationships": 3, "relationshipTexts": 1, "freeNodes": 1}})
 
     def test_folding_hides_every_attached_topic_below_and_contents_are_counted_per_topic(self):
         folded = topic("a", attached=[topic("b", attached=[topic("c")])])
@@ -105,14 +110,14 @@ class CounterTests(unittest.TestCase):
         root["branch"] = "folded"
         write_zip(self.folder / "map.xmind", {"content.json": json.dumps([{"id": "s", "title": "S", "rootTopic": root}])})
         self.assertEqual(self.count(), {"map.xmind": {
-            "nodes": 9, "relationships": 0, "freeNodes": 1, "folded": 3, "hidden": 6, "images": 1, "webAddresses": 1,
+            "nodes": 9, "relationships": 0, "relationshipTexts": 0, "freeNodes": 1, "folded": 3, "hidden": 6, "images": 1, "webAddresses": 1,
             "notes": 1, "markers": 2,
         }})
 
     def test_an_xmind_8_file_is_counted_from_its_content_xml(self):
         write_zip(self.folder / "old.xmind", {"content.xml": XML_SHEETS})
         self.assertEqual(self.count(), {"old.xmind": {
-            "nodes": 8, "relationships": 2, "freeNodes": 1, "folded": 1, "hidden": 2, "images": 1, "webAddresses": 1,
+            "nodes": 8, "relationships": 2, "relationshipTexts": 1, "freeNodes": 1, "folded": 1, "hidden": 2, "images": 1, "webAddresses": 1,
             "notes": 1, "markers": 2,
         }})
 

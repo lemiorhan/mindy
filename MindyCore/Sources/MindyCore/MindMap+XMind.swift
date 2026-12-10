@@ -85,14 +85,13 @@ private struct SheetReading {
         report(names.union(sheet.drawnSettings))
     }
 
-    /// An empty title draws nothing, and XMind's converter gives every XMind 8 relationship one.
     mutating func count(_ relationship: XMindRelationship) {
         var names = Set(relationship.keys
             .filter { !Self.relationshipKeysRead.contains($0) && !Self.relationshipKeysWithoutEffect.contains($0) }
             .filter { $0 != "title" && $0 != "attributedTitle" }
             .map { Self.names[$0] ?? "Relationship field \($0)" })
-        if relationship.hasTitle {
-            names.insert("Relationship titles")
+        if relationship.hasTitleFormatting {
+            names.insert("Relationship text formatting")
         }
         report(names)
     }
@@ -237,6 +236,7 @@ extension MindMap {
             link.sourceControlPoint = relationship.controlPoints?["0"]?.point
             link.targetControlPoint = relationship.controlPoints?["1"]?.point
             link.style = relationship.style?.properties.linkStyle ?? LinkStyle()
+            link.text = relationship.title
             links.append(link)
         }
         return Array(nodeIDs.values)
@@ -942,11 +942,14 @@ private struct XMindRelationship: Decodable {
     let end2Id: String
     let controlPoints: [String: XMindControlPoint]?
     let style: XMindStyle?
-    let hasTitle: Bool
+    /// An empty title draws nothing, and XMind's converter gives every XMind 8 relationship one.
+    let title: String?
+    /// Mindy draws a link's text in one format, so a run's own format is left out.
+    let hasTitleFormatting: Bool
     let keys: [String]
 
     private enum CodingKeys: CodingKey {
-        case end1Id, end2Id, controlPoints, style, title
+        case end1Id, end2Id, controlPoints, style, title, attributedTitle
     }
 
     init(from decoder: any Decoder) throws {
@@ -955,7 +958,9 @@ private struct XMindRelationship: Decodable {
         end2Id = try fields.decode(String.self, forKey: .end2Id)
         controlPoints = try fields.decodeIfPresent([String: XMindControlPoint].self, forKey: .controlPoints)
         style = try fields.decodeIfPresent(XMindStyle.self, forKey: .style)
-        hasTitle = !(((try? fields.decodeIfPresent(String.self, forKey: .title)) ?? nil) ?? "").isEmpty
+        title = ((try? fields.decodeIfPresent(String.self, forKey: .title)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        let runs = ((try? fields.decodeIfPresent([XMindProperties].self, forKey: .attributedTitle)) ?? nil) ?? []
+        hasTitleFormatting = title != nil && runs.contains { $0.textFormat != TextFormat() }
         keys = try decoder.container(keyedBy: AnyKey.self).allKeys.map(\.stringValue)
     }
 }

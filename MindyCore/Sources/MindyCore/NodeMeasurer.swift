@@ -64,6 +64,7 @@ public struct NodeMeasurer: Sendable {
         }
 
         static let centerTitle = TextStyle(font: TextFont(size: 12), alignment: .center, padding: CGSize(width: 2, height: 1))
+        static let linkText = TextStyle(font: TextFont(size: 11), alignment: .center, padding: CGSize(width: 3, height: 1))
     }
 
     private struct Key: Hashable {
@@ -104,6 +105,14 @@ public struct NodeMeasurer: Sendable {
         map.nodes.values.reduce(into: [:]) { sizes, node in
             if let title = node.centerTitle {
                 sizes[node.id] = size(of: title, style: .centerTitle)
+            }
+        }
+    }
+
+    public mutating func linkTextSizes(of map: MindMap) -> [LinkID: CGSize] {
+        map.links.reduce(into: [:]) { sizes, link in
+            if let text = link.text {
+                sizes[link.id] = size(of: text, style: .linkText)
             }
         }
     }

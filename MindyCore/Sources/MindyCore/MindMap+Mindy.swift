@@ -148,6 +148,9 @@ extension MindMap {
                 return "link \(link.id.value) goes from a node to itself."
             }
             guard link.isStructural else { continue }
+            guard link.text == nil else {
+                return "structural link \(link.id.value) has text."
+            }
             guard !structuralTargets[link.source, default: []].contains(link.target) else {
                 return "two structural links go from node \(link.source.value) to node \(link.target.value)."
             }
@@ -359,6 +362,7 @@ private struct MindyLink: Codable {
     let style: MindyLinkStyle?
     let sourceControlPoint: MindyControlPoint?
     let targetControlPoint: MindyControlPoint?
+    let text: String?
 
     init(_ link: Link) {
         id = link.id.value
@@ -368,6 +372,7 @@ private struct MindyLink: Codable {
         style = link.style == LinkStyle() ? nil : MindyLinkStyle(link.style)
         sourceControlPoint = link.sourceControlPoint.map(MindyControlPoint.init)
         targetControlPoint = link.targetControlPoint.map(MindyControlPoint.init)
+        text = link.text
     }
 
     var link: Link {
@@ -375,6 +380,7 @@ private struct MindyLink: Codable {
         link.style = style?.style ?? LinkStyle()
         link.sourceControlPoint = sourceControlPoint?.point
         link.targetControlPoint = targetControlPoint?.point
+        link.text = text
         return link
     }
 }

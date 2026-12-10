@@ -1,5 +1,5 @@
-"""Counts what every XMind file in a folder holds: nodes, relationships, free nodes, folded nodes,
-the nodes folding hides, images, web addresses, notes and markers.
+"""Counts what every XMind file in a folder holds: nodes, relationships, the relationships with text,
+free nodes, folded nodes, the nodes folding hides, images, web addresses, notes and markers.
 
 Usage: python3 -I tools/xmind_count.py FOLDER
 
@@ -17,7 +17,7 @@ import sys
 import zipfile
 from xml.etree import ElementTree
 
-FIELDS = ("nodes", "relationships", "freeNodes", "folded", "hidden", "images", "webAddresses", "notes", "markers")
+FIELDS = ("nodes", "relationships", "relationshipTexts", "freeNodes", "folded", "hidden", "images", "webAddresses", "notes", "markers")
 
 
 def empty():
@@ -43,7 +43,9 @@ def count_json(text):
     counts = empty()
     for sheet in json.loads(text):
         count_json_topic(sheet["rootTopic"], counts, False, False)
-        counts["relationships"] += len(sheet.get("relationships", []))
+        relationships = sheet.get("relationships", [])
+        counts["relationships"] += len(relationships)
+        counts["relationshipTexts"] += sum(bool(relationship.get("title")) for relationship in relationships)
     return counts
 
 
@@ -94,7 +96,12 @@ def count_xml(raw):
             if local(part.tag) == "topic":
                 count_xml_topic(part, counts, False, False)
             if local(part.tag) == "relationships":
-                counts["relationships"] += sum(local(r.tag) == "relationship" for r in part)
+                for relationship in part:
+                    if local(relationship.tag) != "relationship":
+                        continue
+                    counts["relationships"] += 1
+                    titles = [child for child in relationship if local(child.tag) == "title"]
+                    counts["relationshipTexts"] += any("".join(title.itertext()) for title in titles)
     return counts
 
 

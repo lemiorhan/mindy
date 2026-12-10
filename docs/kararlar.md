@@ -250,7 +250,8 @@ anlamlarıyla kullanılıyor.
 - XMind'daki kavramlar şöyle karşılanacak:
   - Üst-alt ilişkisi yapı link'i olacak. Alt node'ların XMind'daki sırası
     korunacak.
-  - XMind'daki oklar (relationship) ilişki link'i olacak.
+  - XMind'daki oklar (relationship) ilişki link'i olacak. Okun yazısı link
+    yazısı olur ("Link yazısı").
   - XMind'ın merkez node'u merkez node, floating topic'ler serbest node olacak.
   - Sayfalar tuvale XMind'daki sırayla, satır satır, kareye yakın bir ızgara
     halinde dizilecek.
@@ -427,3 +428,199 @@ Kullanıcı bunları 2026-12-09'da istedi ve seçti.
     kısayolları macOS veriyor. Aşağıdakileri kullanıcı seçmedi:
     - Menüde önce gelen komut kısayolu tutar, sonrakinin kısayolu boş kalır.
     - Debug build açılırken bu çakışmada durur, böylece testler onu yakalar.
+
+## Üçüncü turun özellikleri: terminal paneli
+
+Kullanıcı bunları 2026-12-09'daki iki sorgu session'ında istedi ve seçti.
+"Önerildi" diye işaretlenenler kullanıcıya ayrıca sorulmadı. Claude önerdi,
+kullanıcı aynı gün hepsini bir özetle birlikte onayladı. 2026-12-10'da link
+yazısı ve harita araçlarının `MindyCore`'daki modeli yazıldı. Ötekiler henüz
+yazılmadı (`docs/plan.md`, "Üçüncü tur").
+
+### Claude ve harita
+
+- Claude Code haritayı Mindy'nin MCP sunucusuyla değiştirir (ADR 0004). MCP,
+  bir programın Claude Code'a araç sunduğu standart yol. Araçlar bugünkü
+  düzenleme komutlarını çağırır.
+- Sunucuya sadece Mindy'nin kendi terminal paneli ulaşır. Başka bir
+  terminalde çalışan Claude ulaşamaz.
+  - Sunucu sadece bu Mac'ten ulaşılabilen bir portta (127.0.0.1) açılır, ve
+    bir anahtar ister.
+  - Anahtar her terminal paneli için ayrı. Sunucu, anahtardan hangi haritanın
+    konuşulduğunu bilir. Böylece bir pencerenin Claude'u başka bir pencerenin
+    haritasına ulaşamaz (önerildi).
+  - Tarayıcıdan gelen istek, yani `Origin` başlığı taşıyan istek reddedilir
+    (önerildi).
+- Her harita penceresinin kendi terminal paneli ve kendi Claude session'ı
+  var. Claude sadece o haritayı görür. Sıfırdan harita: File > New, sonra o
+  pencerenin terminal paneli.
+- Claude ilk adımda içeriği ve yapıyı değiştirir:
+  - node açma, silme, taşıma ve sıralama;
+  - başlık, not, web adresi ve marker;
+  - yapı link'i, ilişki link'i ve link yazısı;
+  - katlama.
+  Renk, tema, yerleşim ve resim sonraki adımda.
+- "Taşıma", bir node'un yapı link'ini başka bir node'dan alması. Merkez node
+  ve serbest node açmak da araçlarda var. Bu node'ların yerini Claude değil
+  Mindy seçer: boş haritada ortaya, dolu haritada var olan ağaçların yanına
+  (önerildi).
+- Araçlar birçok değişikliği tek çağrıda alır. Bir çağrı ya bütünüyle
+  uygulanır ya hiç uygulanmaz. Reddedilirse hata, hangi parçanın neden
+  reddedildiğini söyler (`EditRejection`), ve Claude'a haritayı yeniden
+  okumasını söyler. Id'ler o anki haritaya göre denetlenir (önerildi).
+- Claude haritayı girintili bir liste olarak okur: her node id'si ve
+  başlığıyla, notlar, web adresleri, marker'lar, katlı ve seçili node'lar
+  işaretli. Birden çok yapı link'i alan node bir kez yazılır. İlişki link'leri
+  ayrı bir listede. Bir node'un altı ayrı okunabilir (önerildi).
+- T22'de kullanıcıya sorulmadan seçilenler (2026-12-10):
+  - Bir parça, aynı listede önce açılan bir node'a etiketle değinir. Araç,
+    etiketli node'ların id'lerini döner.
+  - Komutun yerini istediği node bir katlamanın altında gizliyse parça
+    reddedilir. Hata, açılması gereken katlı node'ları sayar. Mindy
+    katlamayı kendisi açmaz.
+  - Taşınan node, yeni kaynağının sırasının sonuna girer. Birden çok yapı
+    link'i alan bir node taşınmaz, parça reddedilir. Claude o link'leri tek
+    tek siler ya da çizer.
+  - Claude dengesiz bir map'te bir ana node'un sırasını değiştirince öteki
+    ana node'lar taraflarında kalır. Sırası değişen node, eklenen bir node
+    gibi sırada kendinden önceki node'un tarafına geçer, ilk geliyorsa sağa.
+  - Marker eklemek ve silmek ayrı parçalar. Node'da zaten olan marker'ı
+    eklemek, olmayanı silmek bir şey değiştirmez.
+  - Yeni merkez node ve serbest node, haritanın çizilen alanının sağına,
+    üst kenarı hizasına gelir. Aradaki boşluk XMind sayfalarının
+    arasındakiyle aynı.
+  - Girintili listede yazılar JSON'daki gibi tırnaklıdır, böylece çok
+    satırlı bir başlık tek satırda kalır. Her node'un yanında aldığı yapı
+    link'inin id'si yazar. Böylece Claude o link'i silebilir. Birden çok
+    yapı link'i alan node ilk yerinde tam yazılır, ötekilerde "shown above"
+    diye anılır.
+- Büyük bir haritada okuma aracı yine haritanın tamamını verir. Claude Code
+  50.000 karakteri geçen cevabı bir dosyaya yazar, Claude da dosyayı
+  parça parça okur. Mindy bir sınır koymaz, listeyi kesmez. Kullanıcı
+  2026-12-10'da seçti. O gün arşivin 172 haritasının 19'unda liste
+  50.000 karakteri geçiyordu (`docs/plan.md`, "T22'nin sonucu").
+- Undo: bir istekte Claude ne yaptıysa tek bir undo adımıdır, Edit menüsünde
+  "Undo Claude".
+  - İsteğin başını ve sonunu Claude Code'un hook'ları Mindy'ye haber verir.
+  - Claude çalışırken kullanıcı haritayı değiştirirse Claude'un adımı orada
+    kapanır. Kullanıcının değişikliği ayrı bir adım olur, Claude'un sonraki
+    değişiklikleri yeni bir adım açar.
+  - İsteğin bittiğini haber veren hook gelmezse adım, kullanıcının bir
+    sonraki isteğinde ya da ilk düzenlemesinde kapanır.
+- Kullanıcı bir başlık yazarken ya da bir node'u sürüklerken Claude'un
+  değişikliği bekler. Bekleme sınırı bir knob. Sınır aşılınca Claude'a
+  "kullanıcı düzenliyor" cevabı döner (önerildi).
+- Claude tuvaldeki seçimi görür.
+- Claude'un eklediği ya da değiştirdiği node'lar tuvalde birkaç saniye
+  vurgulanır. Ekran, sadece ilk değişiklik görünmüyorsa oraya kayar
+  (önerildi).
+- Mindy'nin araçları önceden izinlidir. Mindy, Claude'u `mcp__mindy__*`
+  izniyle başlatır. Dosya, shell ve web izinleri kullanıcının Claude Code
+  ayarlarında kalır.
+
+### Terminal paneli
+
+- Terminal paneli kullanıcının shell'ini açar, ve içinde Claude'u Mindy'nin
+  ayarlarıyla başlatır. Claude'dan çıkınca shell kalır.
+- Claude'u başlatan komut Settings'ten değiştirilebilir. Varsayılanı
+  `claude`. Mindy kendi ayarlarını komutun sonuna ekler, yani komut aldığı
+  argümanları `claude`'a geçirmeli.
+- Başlatma (önerildi):
+  - Shell, kullanıcının login shell'i, etkileşimli açılır. Böylece
+    `.zshrc`'de tanımlı bir komut da bulunur.
+  - Mindy her terminal paneli için iki dosya yazar: MCP ayarı
+    (`--mcp-config`), ve hook'larla izin kuralını taşıyan ayar
+    (`--settings`). Dosyaların yolu ve anahtar shell'e environment değişkeni
+    olarak verilir.
+  - Komut shell'in ilk işi olarak çalışır, terminale elle yazılmış gibi
+    görünmez.
+  - "Start Claude" düğmesi komutu shell'e yazar. Shell'de o an başka bir şey
+    çalışıyorsa düğme kapalıdır.
+- Terminal paneli haritanın klasöründe açılır. Kaydedilmemiş harita için ev
+  klasöründe.
+- Komut bulunamazsa terminal paneli Claude Code'un kurulum sayfasını ve
+  Settings'teki komut alanını gösterir. Terminal yine çalışır. Mindy Claude
+  Code'u kurmaz.
+- Terminal paneli sağda, altta ya da ayrı bir pencerede durur. Yer View
+  menüsünden seçilir ve hatırlanır. Varsayılan yer sağ: tuval ile özellik
+  paneli arasında.
+- Harita açılınca terminal paneli kapalı gelir. View menüsünden ya da araç
+  çubuğundaki butondan açılır. Menü komutunun kısayolu yok, Settings'ten
+  verilebilir. Buton varsayılan olarak araç çubuğunda durur (önerildi).
+- Terminal paneli gizlenince ya da ayrı penceresi kapanınca Claude çalışmaya
+  devam eder. Araç çubuğundaki buton, Claude çalışırken bunu gösterir.
+- Harita penceresi kapanınca Claude da kapanır. Claude o an çalışıyorsa önce
+  sorulur. Mindy, Claude'un çalıştığını hook'lardan öğrenir.
+- Harita yeniden açılınca Claude aynı konuşmaya döner:
+  - Mindy Claude'u ilk kez başlatırken bir session id üretir
+    (`--session-id`), yeniden açılınca `--resume` kullanır.
+  - Dosya yolu ile session'ın eşlemesi bu Mac'te, kütüphane dosyasının
+    yanında bir dosyada durur. Haritanın dosyasına yazılmaz.
+  - Devam edemezse yeni bir session başlar. Örnek: Claude Code eski
+    konuşmaları siliyor (`cleanupPeriodDays`), ya da komut başka bir config
+    klasörü kullanan bir komutla değişmiş (önerildi).
+  - Kaydedilmemiş bir harita ilk kayda kadar hatırlanmaz (önerildi).
+- Terminal paneli seçiliyken düz tuşlar ve ⌃ ile basılan tuşlar terminale
+  gider. ⌘ ile basılanlar menüye gider: ⌘Z haritayı geri alır, ⌘C ve ⌘V
+  terminalde kopyalar ve yapıştırır. ⌃ ile verilmiş bir menü kısayolu
+  terminal paneli seçiliyken çalışmaz (önerildi).
+- Terminali SwiftTerm çizer. Önce bir denemeyle doğrulanır, sonra tam bir
+  sürüme pin'lenir.
+
+### Harita kuralları
+
+- Claude'un harita kurallarının gerekçesi `docs/harita-ilkeleri.md`'de,
+  kuralların kendisi İngilizce olarak `Mindy/MapGuide.md`'de. Bir kural iki
+  dosyada aynı kodu taşır. Bir test kodların eşleştiğini kontrol eder
+  (önerildi).
+- Kuralların kısa çekirdeği her session'da Claude'a verilir. Ayrıntılı
+  rehberi Claude bir harita aracıyla okur. Rehber harita türüne göre
+  bölümlere ayrılır.
+- Kullanıcı kendi harita kurallarını `~/Library/Application
+  Support/Mindy/MapRules.md`'ye yazabilir (dosya adı önerildi). Mindy
+  onları çekirdekle birlikte her session'da verir. Çakışırsa kullanıcının
+  kuralı kazanır.
+- Claude sıfırdan bir harita kurmadan önce her zaman sorar: odak sorusu,
+  okuyucu ve harita türü. İstek bunların cevabını zaten veriyorsa yeniden
+  sormaz. Amaç öğrenmekse haritanın tamamını mı, iskeletini mi kuracağını da
+  sorar.
+- Claude var olan bir haritayı sormadan iyileştirir, sonunda neyi
+  değiştirdiğini özetler. İsteğin dışındaki sorunları değiştirmez, özette
+  önerir.
+- Claude kurduğu haritayı kurallara göre kendisi kontrol eder. Mindy'de
+  kontrol aracı yok.
+- Analizde Mindy'nin kendisi için ürün fikirleri de var ("Taslaktan
+  alınmayanlar"). Bunlar karar değil.
+
+### Link yazısı
+
+- İlişki link'i kısa bir yazı taşıyabilir. Yapı link'inin yazısı yok.
+- Yazı dosyaya kaydedilir, ve tuvalde link'in ortasında çizilir. Özellik
+  panelinde düzenlenir (önerildi).
+- XMind'daki okların yazısı içe aktarılır. Yazının kendi biçimi (kalın,
+  renk gibi) aktarılmaz, raporlanır.
+- Kullanıcı 2026-12-10'da şunları seçti:
+  - Yazılı bir ilişki link'i yapı link'ine çevrilince yazı silinir. Tek bir
+    undo adımı ikisini birlikte geri getirir.
+  - .mindy formatının sürümü 1 kalır. Eski bir Mindy build'i yazılı bir
+    haritayı açar ama yazıları görmez. Haritayı kaydederse yazılar silinir.
+    O gün GitHub'daki repo'da ne tag ne de release vardı, Homebrew tap'i de
+    yoktu. Yani Mindy'nin dağıtılmış bir build'i yoktu.
+  - Yazı "üstüne çizilmez" kuralına ("Yerleşim") girmez. Link gibi node'ların
+    üstüne gelebilir. Okunsun diye arkası tuvalin rengiyle boyanır.
+  - Arama link yazısında aramaz.
+- Dışa verme yazıyı tuvaldeki gibi çizer. Yazının rengi arkasındaki renge
+  göre seçilir: beyaz okunuyorsa beyaz, okunmuyorsa koyu gri. Koyu modda
+  arkası tuvalle birlikte döndüğü için yazı da döner. Bu varsayılanlar
+  kullanıcıya sorulmadan seçildi (2026-12-10).
+
+### Testler
+
+- Harita araçları, Claude'un göndereceği isteklerin aynısı gönderilerek
+  test edilir.
+- Terminal paneli bir UI testiyle açılır. UI testi gerçek Claude'u değil,
+  sahte bir komutu başlatır (önerildi).
+- Gerçek Claude'la bir test de var. Arşiv testleri gibi sadece istenince
+  koşar. Boş bir haritaya sabit bir istek verir. İstek odak sorusunu,
+  okuyucuyu ve harita türünü de söyler, böylece Claude soru sormadan kurar
+  (önerildi).

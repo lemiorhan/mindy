@@ -36,6 +36,12 @@ Yapıya katılmayan link. İki node'un ilişkili olduğunu gösterir ama renk
 akışını, seviyeyi, yerleşimi ve katlamayı etkilemez.
 _Kullanma_: relationship, serbest ok
 
+**Link yazısı**:
+İlişki link'inin taşıdığı kısa yazı, çoğu zaman bir fiil öbeği. Kaynak node,
+yazı ve hedef node birlikte bir cümle kurar: "Loose Coupling, geliştirir,
+Testability". Yapı link'inin yazısı yoktur.
+_Kullanma_: etiket, label, link başlığı
+
 **Kontrol noktası**:
 İlişki link'inin eğrisinin, bir ucunun yakınında hangi yöne büküldüğünü
 belirleyen nokta. Her ucun en çok bir kontrol noktası vardır. Olmayan uçta
@@ -243,3 +249,46 @@ _Kullanma_: key binding, hotkey, tuş ataması
 Menüde olmayan, tuvalin kendisinin çalıştırdığı komut: Add Node, Add Sibling
 Node, Delete Node.
 _Kullanma_: canvas key
+
+## Claude ile çalışmak
+
+Bu bölümdeki kavramlar henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
+
+**Terminal paneli**:
+Bir harita penceresinde, o haritanın shell'ini ve Claude session'ını
+gösteren panel. Sağda, altta ya da ayrı bir pencerede durur. Her harita
+penceresinin kendi terminal paneli vardır.
+_Kullanma_: konsol, Claude paneli, chat paneli
+
+**Claude komutu**:
+Terminal panelinin Claude Code'u başlatmak için çalıştırdığı komut.
+Kullanıcı Settings penceresinde değiştirir, varsayılanı `claude`.
+_Kullanma_: Claude yolu, CLI ayarı
+
+**Harita aracı**:
+Mindy'nin MCP sunucusunun Claude'a sunduğu araçlardan biri. Claude haritayı
+sadece bunlarla okur ve değiştirir. Bir çağrı birçok değişikliği birden
+taşıyabilir, ve ya bütünüyle uygulanır ya hiç uygulanmaz.
+_Kullanma_: tool, MCP fonksiyonu
+
+**Rehber**:
+Claude'a giden harita kuralları: her session'da verilen kısa çekirdek, ve
+Claude'un bir harita aracıyla okuduğu, harita türüne göre bölümlenmiş
+ayrıntı. `Mindy/MapGuide.md`'de durur. Gerekçeleri
+`docs/harita-ilkeleri.md`'de.
+_Kullanma_: talimat dosyası, kılavuz
+
+**Odak sorusu**:
+Bir ağacın cevapladığı soru. Bir ad değil, bir soru: "İyi bir yazılım
+mühendisi neleri bilmeli?". Claude onu merkez node'un notuna yazar.
+_Kullanma_: ana soru, merkez sorusu
+
+**Kesim**:
+Bir node'un altındakileri birbirinden ayıran tek ölçüt. Örnek: zamana göre,
+parçalara göre, öneme göre.
+_Kullanma_: sınıflandırma, kategori
+
+**Değişiklik vurgusu**:
+Claude'un eklediği ya da değiştirdiği node'ların tuvalde birkaç saniye
+işaretlenmesi. Seçim değildir.
+_Kullanma_: highlight, Claude seçimi

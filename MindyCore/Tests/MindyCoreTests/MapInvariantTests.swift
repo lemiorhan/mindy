@@ -41,6 +41,8 @@ struct Events {
     var deletesASharedNodeSurvived = 0
     var cascadingDeletes = 0
     var reorders = 0
+    var linksGivenText = 0
+    var textsDroppedByJoiningTheStructure = 0
 }
 
 private func sourceCounts(_ map: MindMap) -> [NodeID: Int] {
@@ -68,12 +70,18 @@ func randomEdit(_ map: inout MindMap, _ rng: inout SplitMix64, _ events: inout E
         if countsBefore[node, default: 0] > 1 { events.entersOnASharedNode += 1 }
         map.enter(from: node, placeIfPinned: rng.point())
     case 7, 8, 9:
-        try map.drawLink(from: node, to: other)
+        let link = try map.drawLink(from: node, to: other)
+        // Text on every other link draws no random number, so the maps other tests rely on stay the same.
+        if link.value.isMultiple(of: 2) {
+            try map.setText("text \(link.value)", ofLink: link)
+            events.linksGivenText += 1
+        }
     case 10, 11, 12:
         guard let link = rng.pick(map.links.filter { !$0.isStructural }) else { return }
         let targetWasCenter = map.nodes[link.target]!.isCenter
         try map.setStructural(true, link: link.id, places: places)
         if targetWasCenter { events.centersUnmarkedByAStructuralLink += 1 }
+        if link.text != nil { events.textsDroppedByJoiningTheStructure += 1 }
     case 13:
         guard let link = rng.pick(map.links.filter(\.isStructural)) else { return }
         try map.setStructural(false, link: link.id, places: places)
@@ -146,6 +154,9 @@ func brokenInvariants(_ map: MindMap) -> [String] {
         }
         if link.source == link.target {
             broken.append("link \(link.id.value) goes from a node to itself")
+        }
+        if link.isStructural && link.text != nil {
+            broken.append("structural link \(link.id.value) has text")
         }
     }
     var structuralPairs: Set<[Int]> = []
@@ -237,6 +248,8 @@ func flowTheme(
     #expect(events.nodesFreedByLosingTheirLastLink > 0)
     #expect(events.deletesASharedNodeSurvived > 0)
     #expect(events.cascadingDeletes > 0)
+    #expect(events.linksGivenText > 0)
+    #expect(events.textsDroppedByJoiningTheStructure > 0)
 }
 
 /// Which side of its unbalanced map each main node is laid out on, keyed by the map's root.

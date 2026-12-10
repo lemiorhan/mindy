@@ -18,7 +18,9 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     private var origin: CGPoint
     private let content: CanvasLayer
     private var nodeElements: [NodeID: NodeElement] = [:]
+    private var linkTextElements: [LinkID: LinkTextElement] = [:]
     private var elementOrder: [NodeID] = []
+    private var linkTextOrder: [LinkID] = []
     private var isMagnifying = false
     private var backingScale: CGFloat?
     private var visibleSize: CGSize?
@@ -200,6 +202,14 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
         }
         nodeElements = elements
         elementOrder = elements.keys.sorted { $0.value < $1.value }
+        var texts: [LinkID: LinkTextElement] = [:]
+        for link in canvas.map.links where canvas.linkTexts[link.id] != nil {
+            let element = linkTextElements[link.id] ?? LinkTextElement(id: link.id, canvasView: self)
+            element.setAccessibilityLabel(link.text)
+            texts[link.id] = element
+        }
+        linkTextElements = texts
+        linkTextOrder = canvas.map.links.map(\.id).filter { texts[$0] != nil }
     }
 
     override var isFlipped: Bool { true }
@@ -1084,8 +1094,16 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     }
 
     fileprivate func screenFrame(of id: NodeID) -> NSRect {
-        guard let window, let box = canvas.boxes[id] else { return .zero }
-        return window.convertToScreen(convert(box.offsetBy(dx: -origin.x, dy: -origin.y), to: nil))
+        screenFrame(of: canvas.boxes[id])
+    }
+
+    fileprivate func screenFrame(ofTextOf id: LinkID) -> NSRect {
+        screenFrame(of: canvas.linkTexts[id])
+    }
+
+    private func screenFrame(of rect: CGRect?) -> NSRect {
+        guard let window, let rect else { return .zero }
+        return window.convertToScreen(convert(rect.offsetBy(dx: -origin.x, dy: -origin.y), to: nil))
     }
 
     override func isAccessibilityElement() -> Bool { true }
@@ -1095,7 +1113,8 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     override func accessibilityIdentifier() -> String { "canvas" }
 
     override func accessibilityChildren() -> [Any]? {
-        elementOrder.compactMap { nodeElements[$0] } + (editor.map { [$0.textView] } ?? [])
+        elementOrder.compactMap { nodeElements[$0] } as [Any] + linkTextOrder.compactMap { linkTextElements[$0] }
+            + (editor.map { [$0.textView] } ?? [])
     }
 
     override func accessibilitySelectedChildren() -> [Any]? {
@@ -1103,7 +1122,6 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     }
 }
 
-/// Asks the canvas view when asked, so the frame follows scrolling and zooming.
 /// The title editor, which gives every key to `onKeyDown` first. Keys that are composing
 /// text in an input method stay with the editor: Return there ends the composing.
 private final class TitleEditorView: NSTextView {
@@ -1116,6 +1134,7 @@ private final class TitleEditorView: NSTextView {
     }
 }
 
+/// Asks the canvas view when asked, so the frame follows scrolling and zooming.
 private final class NodeElement: NSAccessibilityElement {
     let id: NodeID
     private weak var canvasView: CanvasView?
@@ -1129,11 +1148,32 @@ private final class NodeElement: NSAccessibilityElement {
     }
 
     override func accessibilityFrame() -> NSRect {
-        canvasView?.screenFrame(of: id) ?? .zero
+        let (canvasView, id) = (canvasView, id)
+        return MainActor.assumeIsolated { canvasView?.screenFrame(of: id) ?? .zero }
     }
 
     override func isAccessibilitySelected() -> Bool {
-        canvasView?.isSelected(id) ?? false
+        let (canvasView, id) = (canvasView, id)
+        return MainActor.assumeIsolated { canvasView?.isSelected(id) ?? false }
+    }
+}
+
+/// A relationship link's text, read and clicked where the canvas draws it.
+private final class LinkTextElement: NSAccessibilityElement {
+    let id: LinkID
+    private weak var canvasView: CanvasView?
+
+    init(id: LinkID, canvasView: CanvasView) {
+        self.id = id
+        self.canvasView = canvasView
+        super.init()
+        setAccessibilityRole(.staticText)
+        setAccessibilityParent(canvasView)
+    }
+
+    override func accessibilityFrame() -> NSRect {
+        let (canvasView, id) = (canvasView, id)
+        return MainActor.assumeIsolated { canvasView?.screenFrame(ofTextOf: id) ?? .zero }
     }
 }
 

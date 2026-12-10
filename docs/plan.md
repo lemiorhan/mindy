@@ -1710,6 +1710,428 @@ Kabul kriterleri:
   - Bir yazının kendi kutusundan taşması ölçülmedi. Kontroller kutulara
     bakıyor.
 
+## Üçüncü tur: terminal paneli (2026-12-09)
+
+Kararlar `docs/kararlar.md`'de, "Üçüncü turun özellikleri: terminal paneli"
+altında. Claude'un haritayı neden bir MCP sunucusuyla değiştirdiği ADR
+0004'te. Claude'un harita kuralları `docs/harita-ilkeleri.md`'de ve
+`Mindy/MapGuide.md`'de.
+
+Sıra: önce bir deneme. Sonra Claude'a bağlı olmayan link yazısı. Sonra içten
+dışa: `MindyCore`'daki harita araçları, MCP sunucusu, terminal paneli,
+Claude'u başlatmak, en son rehber.
+
+Bu bölümün andığı bugünkü semboller 2026-12-09'da grep'lendi. Henüz
+yazılmamış olanların adı task'ta konur. Varsayım denetimi 2026-12-10'da, T21'den
+önce koştu. Yanlış çıkan iddialar metinde düzeltildi.
+
+Her task'ın mantığı olabildiğince `MindyCore`'da durur, böylece mutant'ları
+`swift test` ile koşar. Review bir kez, T26'dan sonra koşar.
+
+### T20. SwiftTerm denemesi
+
+- Deneme ürüne girmez. Kodu scratchpad'de ya da atılacak bir git
+  branch'inde durur. Cevaplar bu task'a yazılır.
+- SwiftTerm app'in dış bağımlılığı olur. Lisansı denemede kontrol edilir.
+  Deneme geçerse, ZIPFoundation gibi (`MindyCore/Package.swift`) tam bir
+  sürüme pin'lenir.
+- Cevaplanacak sorular:
+  - SwiftTerm Claude Code'un ekranını doğru çiziyor mu, pencere boyutu
+    değişince de?
+  - Turkish-QWERTY-PC'de ⌥ ile yazılan `@ | \ {` terminale karakter olarak
+    gidiyor mu?
+  - ⌘ ile basılan tuşlar menüye, düz ve ⌃ ile basılan tuşlar terminale
+    gidiyor mu?
+  - Shell etkileşimli açılıp komutu ilk iş olarak çalıştırınca `.zshrc`'de
+    tanımlı bir fonksiyon bulunuyor mu? Shell'i bash olan bir kullanıcıda da?
+  - `--settings` ile verilen hook'lar kullanıcının hook'larına ekleniyor mu,
+    yoksa onların yerine mi geçiyor? Dökümanda yazmıyor.
+  - Kullanıcı Esc ile Claude'u durdurunca Stop hook'u çalışıyor mu?
+    Dökümanda yazmıyor.
+  - `mcp__mindy__*` izniyle Claude Code Mindy'nin araçlarını sormadan
+    çağırıyor mu?
+  - `--session-id` ile başlayan session `--resume` ile devam ediyor mu?
+    Kullanılmış bir id reddediliyor mu?
+  - UI testlerini koşan runner sandbox'ta. `127.0.0.1`'deki bir porta
+    ulaşabiliyor mu?
+- Claude Code'un HTTP üzerinden bir MCP sunucusuna gönderdiği istekler
+  kaydedilir: bağlanma, araç listesi ve bir araç çağrısı. T23'ün kontrat
+  testi bu kayıtları kullanır.
+- `EVAL none=deneme; ürüne kod girmiyor`
+
+Kabul kriterleri:
+
+- Her sorunun cevabı, nasıl ölçüldüğüyle birlikte bu task'ta yazılı.
+- Bir cevap kararlardan birini bozuyorsa o karar, T21 başlamadan kullanıcıyla
+  yeniden açılır.
+
+#### T20'nin cevapları (2026-12-09)
+
+Claude Code 2.1.340 `claudl`'ın config klasörüyle koştu. Deneme script'leri
+ve app scratchpad'deydi.
+
+- **Ekran:** SwiftTerm 1.99.6 Claude Code'un açılış ekranını doğru çiziyor:
+  çerçeveler, renkler, emoji ve durum satırı. Pencere 1000×640'tan 640×420'ye
+  ve 1200×760'a değişince Claude ekranı yeni genişliğe göre yeniden çiziyor.
+  `claudl`'ın iTerm renk dizileri ekranda iz bırakmadı.
+  - Ölçüm: app kendi görünüşünü `cacheDisplay` ile PNG'ye çizdi, ve
+    buffer'ı `selectAll()` ile `getSelection()` üstünden metne yazdı.
+  - Boyut değişince son satırın altında kalan şerit siyah çiziliyor.
+  - Pencere daralınca buffer eski genişlikteki satır sonlarını tutuyor, ama
+    çizmiyor.
+- **SwiftTerm paketi:** lisansı MIT. SwiftPM onunla birlikte h,
+  swift-argument-parser ve swift-png'yi de çözdü. SwiftTerm, Claude Code'un
+  terminale sorduklarına cevap veriyor, kitty klavye protokolü (`CSI ? 5 u`)
+  ve kitty grafik protokolü dahil.
+- **⌥ ve Turkish-QWERTY-PC:** SwiftTerm'de `optionAsMetaKey`'in varsayılanı true
+  (`MacTerminalView.swift`). True iken ⌥ ile yazılan karakter terminale
+  gitmiyor: ⌥Q `@` yerine `ESC[113;3u` gönderdi. False iken `@ | \ { }` beşi
+  de karakter olarak gitti. Mindy onu false verir. `optionAsMetaSide` sadece
+  bir ⌥ tuşunu Meta yapabiliyor.
+- **⌘ ve ⌃:** Menüde karşılığı olan ⌘ tuşunu (⌘Z) menü aldı. Karşılığı
+  olmayan ⌘ tuşu (⌘U) terminale `ESC[117;9u` olarak gitti. Menüde karşılığı
+  olmayan ⌃ tuşu (⌃C) terminale gitti. Menüde karşılığı olan ⌃ tuşunu (⌃U)
+  ise menü aldı, terminale bir şey gitmedi. Kararlara göre terminal paneli
+  seçiliyken ⌃ terminale gider. Yani T24 ⌃'yi menüden önce terminale vermeli.
+- Tuşlar nasıl ölçüldü:
+  - Kullanıcı tuşlara deneme app'inde bastı. App, macOS'un verdiği olayları
+    yazdı: ⌥Q için `chars="@"`, vb. Klavye düzeni Turkish-QWERTY-PC.
+  - `LocalProcessTerminalView` klavyeyi `send(source:data:)`'dan geçirmeden
+    sürece yazıyor (SwiftTerm, `MacLocalTerminalView.swift`,
+    `inputSender.replaceDelivery`). Bu yüzden terminale giden byte'lar o
+    denemede görülmedi. Mindy bir tuşu terminalden önce yakalayacaksa bunu
+    view'ın tuş olaylarında yapar, `send`'de değil.
+  - Aynı alanlarla kurulan olaylar app'in içinden `NSApp.sendEvent` ile
+    verildi. Terminalde Claude Code'un açtığı iki klavye modunu
+    (`ESC[>5u`, `ESC[>4;2m`) açan bir kaydedici çalıştı, ve gelen byte'ları
+    yazdı.
+- **Shell:** `zsh -l -i -c '<komut>; exec zsh -l -i'` `.zshrc`'deki
+  `claudl` fonksiyonunu buluyor, ve Claude'dan çıkınca shell kalıyor. Bash
+  (`/bin/bash` 3.2.57) login ve etkileşimli açılınca `.bashrc`'yi okumuyor.
+  `.bashrc`'deki bir fonksiyon sadece `.bash_profile` onu yüklüyorsa
+  bulunuyor. Bash için yol T24'te seçilir.
+- **Hook'lar:** `--settings`'teki hook'lar kullanıcının ve projenin
+  hook'larına ekleniyor, onların yerine geçmiyor. Debug log'unda kullanıcının
+  SessionStart hook'ları da çalıştı. Hook'lar üst shell'in environment
+  değişkenlerini görüyor, yani bir hook hangi terminal paneline ait olduğunu
+  bir değişkenden bilebilir. Her hook `session_id` ve `prompt_id` taşıyor.
+- **Esc:** Esc isteği kesiyor, transcript'te "[Request interrupted by user]"
+  var. Stop hook'u çalışmıyor. `/exit`'te SessionEnd çalışıyor
+  (`reason: prompt_input_exit`). Kararlardaki yedek yol bu yüzden gerekli.
+- **İzin:** `--permission-mode default` ile, `--settings`'teki
+  `permissions.allow: ["mcp__mindy__*"]` aracı sorulmadan çağırttı. Bu hem
+  `-p`'de hem etkileşimli koşuda görüldü. Kural olmadan `-p` aracı reddetti.
+- **Araçlar sonradan yükleniyor:** Claude Mindy'nin aracını çağırmadan önce
+  onu `ToolSearch` ile yükledi. Bu her session'da bir adım daha demek.
+  Kapatılıp kapatılamayacağına T23'te bakılır.
+- **Güven sorusu:** Claude Code'un açılmadığı bir klasörde önce güven sorusu
+  çıkıyor, varsayılan seçim "No, exit". Hayır denince Claude açılmıyor,
+  shell kalıyor. Terminal paneli haritanın klasöründe açılacağı için
+  kullanıcı her yeni klasörde bu soruyu bir kez görür.
+- **Session** (`-p` ile ölçüldü, etkileşimli modda ölçülmedi):
+  - `--session-id <id>` ile başlayan session `--resume <id>` ile devam
+    ediyor. Başka bir klasörden de.
+  - Kullanılmış bir id'yle `--session-id`: exit 1, "Session ID … is already
+    in use."
+  - Bilinmeyen bir id'yle `--resume`: exit 1, "No conversation found with
+    session ID: …". Boş bir config klasörüyle de aynı cevap.
+  - Bu Mac'te `claude` ve `claudl`'ın config klasörlerindeki `projects`
+    aynı klasöre bağlı. İkisi birbirinin session'ına devam edebiliyor.
+- **MCP istekleri:** kayıt
+  `MindyCore/Tests/MindyCoreTests/Fixtures/claude-code-mcp/claude-code-2.1.340.jsonl`'de.
+  - Sıra: `server/discover` (protokol 2026-07-28), `initialize` (2025-11-25),
+    `notifications/initialized`, bir GET (sunucunun bildirim akışı için),
+    `tools/list`, `tools/call`.
+  - Kaydedici `server/discover`'a boş bir sonuç döndü. GET'e 405 döndü.
+    Claude ikisinden sonra da devam etti. Doğru cevaplar T23'te seçilir.
+  - `Authorization` başlığı ilk istek dahil her istekte var.
+  - Hiçbir istekte `Origin` başlığı yok. Yani `Origin` taşıyan isteği
+    reddetmek Claude'u dışarıda bırakmıyor.
+- **Sandbox'taki runner:** denenmedi, gerekmiyor. T24 ve T25'in UI
+  testlerinde sunucuyla sahte komut konuşuyor, runner değil.
+
+### T21. Link yazısı
+
+- **Arayüz:** `Link.text`, `setText(_:ofLink:)` ve `Canvas.linkTexts`.
+  Üçü de "Kod isimleri" tablosunda.
+- Ürün kararları `docs/kararlar.md`, "Link yazısı"da (2026-12-10): yapı
+  link'ine çevirme, .mindy sürümü, üst üste çizim, arama, dışa verme ve koyu
+  mod.
+- Yapı link'i yazı taşımaz. Bu kural okuyucunun `problem(nodes:links:)`'ine
+  ve testlerin `brokenInvariants(_:)`'ine girer.
+- Yazı tuvalde link'in ortasında çizilir, özellik panelinde düzenlenir.
+  Değiştirmek bir geri alma adımı. Özellik paneli seçili link'leri T21'den
+  önce de alıyordu (`InspectorViewController`, link rengi).
+- XMind okuyucusu okların yazısını okur. T21'den önce okuyucu bu yazıları
+  içe aktarma raporuna atlanan olarak yazıyordu. Boş yazı link yazısı olmaz:
+  - XMind'ın kendi çeviricisinin XMind 8'den çevirdiği content.json
+    dosyalarında oklar boş bir yazı (`title: ""`) ya da `titleUnedited`
+    taşıyabiliyor. Arşivde ikisi de var.
+  - Mindy'nin kendi XMind 8 çeviricisi (`XMind8.swift`) boş yazıyı hiç
+    yazmıyor.
+  - Boş yazının raporlanmadığını ve link yazısı olmadığını
+    `XMindContentTests`, `aFileWithNothingLeftOutHasAnEmptyReport` pinliyor.
+- Eski bir Mindy build'i link yazısını görmeden açar, kaydederse yazı
+  silinir. Bu kabul edildi. 2026-12-10'da, T21'den önce denendi:
+  `MindMap(mindy:)`, link'inde tanımadığı bir alan olan dosyayı açtı, ve
+  `mindyData()` o alanı yazmadı.
+- `tools/xmind_count.py` okların yazılarını da sayıyor
+  (`relationshipTexts`). Yazısı olan oklar fixture'lardan sadece
+  `fixture-03.xmind`'da var (`Fixtures/counts.json`). Fixture'ların ve
+  arşivin kontrat testlerinin taban testi (floor), yazılı ok sayısının
+  sıfırdan büyük olması.
+- `EVAL test=kontrat testi: yazısı olan ilişki link'i .mindy'ye yazılıp aynen
+  geri okunuyor; içe aktarılan ok yazılarının sayısı, xmind_count.py'nin
+  bağımsız olarak saydığıyla aynı`
+- `EVAL test=e2e: özellik panelinde yazılan link yazısı tuvalde görünüyor,
+  kaydedilip yeniden açılan dosyada duruyor`
+
+Kabul kriterleri:
+
+- Arşivin hiçbir haritasında, içe aktarılan bir link'in yazısı boş değil.
+
+#### T21'in sonucu (2026-12-10)
+
+- Yazıldı. Model ve okuyucu MindyCore'da, alan özellik panelinde ("Link
+  Text"). Yazı tuvalde bir erişilebilirlik öğesi (accessibility) olarak da
+  duruyor, VoiceOver okusun ve UI testi tıklayabilsin diye. Bu yol UI testi
+  koşunca doğrulanacak, henüz koşmadı.
+- Dışa verilen PDF'te yazı metin olarak duruyor (`ExportTests`). Zoom'da
+  yazı node başlıkları gibi yeniden çiziliyor (`CanvasLayerUpdateTests`).
+- Kabul kriteri tutuyor: arşivin kontrat testi her link yazısının dolu
+  olduğunu kontrol ediyor, ve arşivle geçti.
+- Biçimli bir ok yazısı düz yazı olarak gelir, biçimi raporda "Relationship
+  text formatting" olarak görünür. Arşivde biçimli ok yazısı yok: 104
+  content.json dosyasında `attributedTitle` taşıyan tek ok var, onun
+  run'larında da alan yok. XMind 8 çeviricisi `attributedTitle` yazmıyor.
+  Sayan komut Python'un `zipfile` modülüydü (2026-12-10).
+- XMind'ın ok stilindeki yazı fontu ve rengi (`fo:` alanları) okunmuyor ve
+  raporlanmıyor. `XMindStyle` okumadığı stil alanlarını hiçbir öğe için
+  raporlamıyor.
+- Yazının rengi arkasındaki renge göre seçiliyor, arkası da tuvalin rengiyle
+  boyanıyor. Koyu modda ikisi birlikte dönüyor. Bunu `CanvasTests`,
+  `aLinksTextIsLightOnADarkCanvasAndDarkOnALightOne` pinliyor. O yüzden
+  koyu modun arşiv ölçümü (`DarkModeArchiveTests`) link yazısını saymıyor.
+- e2e UI testleri `EditingTests`'te:
+  `testALinkTextTypedInTheInspectorIsDrawnSavedAndShownAgainAfterReopening`
+  ve `testALinkTextStillBeingTypedIsSaved`. Build oluyor. Henüz koşmadılar,
+  Mac boşken bütün UI suite'iyle birlikte koşacaklar.
+
+### T22. Harita araçlarının modeli
+
+- **Arayüz:** `MindyCore`'da iki fonksiyon.
+  - `apply(_:measurer:)`, bir `MapChange` listesini haritaya uygular. Ya hepsi
+    uygulanır ya hiçbiri. Reddedilirse `MapChangeRejection` hangi parçanın
+    neden reddedildiğini söyler. `EditRejection`'ı sarar, ve onun
+    anlatamadıklarını ekler: bilinmeyen id, aralık dışı sıra, parçanın
+    listedeki yeri.
+  - `outline(under:selection:linkSelection:)`, haritayı Claude'a girintili
+    bir liste olarak verir. Bir node'un altını da verebilir.
+- Değişiklikler kararlardaki listenin aynısı (`docs/kararlar.md`, "Claude ve
+  harita"). Her biri `MindMap+Editing.swift`'teki bugünkü bir komutu
+  çağırır: `addFreeNode(at:)`, `tab`, `drawLink`, `setStructural`,
+  `markCenter`, `setFolded`, `deleteNodes`, `deleteLinks`, `reorder`,
+  `setTitle`, `setNote`, `setWebAddress`, `toggleMarker` ve
+  `setText(_:ofLink:)`. `setText` yapı link'ine yazı vermeyi
+  `textNeedsRelationshipLink` ile reddeder.
+  - Boş bir haritanın ilk node'unu sadece `addFreeNode(at:)` açabiliyor.
+    `tab` var olan bir node ister. T26'nın boş harita testi buna bağlı.
+  - Merkez node, `addFreeNode(at:)` ve ardından `markCenter`.
+- Taşımanın T22'den önce tek bir komutu yoktu. `reorder` sadece aynı node'un
+  altında sıra değiştiriyor. `drawLink` ve `setStructural` eski yapı link'ine
+  dokunmuyor: node iki kaynaktan yapı link'i alır ve `joinStructure` onu
+  durduğu yerde sabitler. O yüzden `move` önce eski link'i `deleteLinks` ile
+  siler, sonra yenisini çizip yapıya katar.
+- Bugünkü komutlar geçersiz bir girdide app'i durduruyor:
+  - bilinmeyen node id'sinde `nodes[id]!` ya da `precondition` (`tab`,
+    `drawLink`, `setTitle`, ...);
+  - bilinmeyen link id'sinde link araması (`setStructural`, `setText`);
+  - `reorder`'da aralık dışı sıra, ya da o kaynaktan yapı link'i almayan
+    node;
+  - yeri `places`'te olmayan node (`setStructural`, `markCenter`,
+    `deleteLinks`).
+
+  Fonksiyon bunların hepsini komuta gitmeden o anki haritaya göre denetler.
+  `deleteNodes` bilinmeyen id'de durmuyor, sessizce hiçbir şey yapmıyor.
+  Kararlara göre o da reddedilir.
+- `places` bir listede bayatlıyor. Bugün sadece görünen node'ları taşıyor
+  (`places(sizes:)`). Listede önce açılan bir node'un yeri yok. Katlamanın
+  gizlediği bir node'un da yeri yok. Bu yüzden fonksiyon yerleri `places`
+  isteyen her parçadan önce o anki haritadan yeniden hesaplar. `NodeMeasurer`
+  da `places(sizes:)` de MindyCore'da, ve `Canvas` bunu yapıyor. Gizli bir
+  node'un yerini isteyen parça reddedilir, ve hata onu gizleyen katlamaları
+  sayar. Listede önce katlamayı açan bir parça varsa geçer.
+- Aynı listede açılan bir node'a sonraki parçalar bir etiketle değinir
+  (`NodeRef.label`).
+- Yeni merkez node'un ve serbest node'un yerini Mindy seçer: boş haritada
+  ortaya, dolu haritada var olan ağaçların yanına.
+- `EVAL test=property-based invariant testi: rastgele değişiklik listelerinden
+  sonra harita ya brokenInvariants(_:)'ten temiz çıkıyor ya da hiç
+  değişmemiş; listeler geçersiz girdiler ve listede önce açılan node'lara
+  değinen parçalar da içeriyor`
+- `EVAL test=kontrat testi: elle kurulmuş küçük bir haritanın listesi elle
+  yazılmış beklenen metinle aynı; birden çok yapı link'i alan node bir kez
+  yazılıyor`
+
+Kabul kriterleri:
+
+- Bilinmeyen bir id, aralık dışı bir sıra ya da gizli bir node taşıyan
+  liste reddediliyor, app çökmüyor, harita değişmiyor.
+- Boş bir haritada açılan merkez node'a aynı listede node eklenebiliyor.
+
+#### T22'nin sonucu (2026-12-10)
+
+- Yazıldı: `MapChange.swift` ve `MindMap+Outline.swift`. Sorulmadan seçilenler
+  `docs/kararlar.md`, "Claude ve harita"da.
+- `reorder`'a `rightCount` verilmezse artık dengesiz map'in taraflarını
+  koruyor. Sürükleme dengesiz map'te `rightCount`'u hep veriyor
+  (`Canvas+Editing.swift`, `ReorderSlot`), o yüzden app'in davranışı
+  değişmedi. Testi `reorderingInAnUnbalancedMapMovesNoOtherNodeAcrossTheCenter`.
+- Kabul kriterleri tutuyor. Testler `MapChangeTests`'te. Property-based
+  invariant testi `afterAnyListTheMapKeepsItsRulesOrIsUnchanged`. Her
+  değişiklik türünün kabul edildiğini ve her red nedenine ulaşıldığını
+  ayrıca kontrol ediyor. Kontrat testi `OutlineTests`'te.
+- `outline()`'ın uzunluğu 2026-12-10'da arşivin 172 haritasında ölçüldü:
+  - 19 haritada 50.000 karakteri geçiyor. En büyüğü 164.769 karakter, 1838
+    node.
+  - Bir merkezin altı sadece 3 haritada 50.000'i geçiyor. En büyüğü 61.150
+    karakter.
+  - Ölçen, her haritanın `outline()` ve `outline(under:)` çıktısının
+    `count`'unu yazan geçici bir testti.
+- Claude Code, 50.000 karakteri geçen başarılı bir MCP cevabını konuşmaya
+  koymuyor. Cevabı bir dosyaya yazıp konuşmaya dosyanın yolunu koyuyor. Bu
+  eşiği aracın kendi bildirdiği `anthropic/maxResultSizeChars` değiştirir.
+  10.000 token'ı geçen cevapta uyarı çıkıyor. Kaynak: Claude Code'un MCP
+  dokümanı, "MCP output limits and warnings" (2026-12-10'da okundu).
+- Kullanıcı 2026-12-10'da seçti: büyük haritada da tamamı verilir, dosyaya
+  yazmayı Claude Code yapar (`docs/kararlar.md`, "Claude ve harita").
+
+### T23. MCP sunucusu
+
+- **Arayüz:** Bir anahtarı bir haritaya bağlayan sunucu. Adları task'ta
+  konur. MCP'yi konuşan kısım `MindyCore`'da durur.
+- Sunucu sadece `127.0.0.1`'de açılır. Anahtarsız, yanlış anahtarlı ve
+  `Origin` başlığı taşıyan istekler reddedilir.
+- Araçlar: haritayı ya da bir node'un altını okumak, değişiklik listesini
+  uygulamak (T22), ve rehberin bir bölümünü okumak (T26).
+- Okuma aracı büyük haritada da listenin tamamını verir (`docs/kararlar.md`,
+  "Claude ve harita"). Claude Code'un dosyaya yazdığı cevabı Claude'un
+  izin sormadan okuyup okuyamadığı denenmedi. T25'in e2e testi sahte bir
+  komut kullandığı için bunu göremez. Sunucu çalışınca gerçek Claude Code ile
+  büyük bir haritada elle denenir.
+- Kullanıcı bir başlık yazarken ya da bir node'u sürüklerken uygulama
+  bekler. Bekleme sınırı bir knob. Sınır aşılınca Claude'a "kullanıcı
+  düzenliyor" cevabı döner.
+- Kayıttaki iki alan kaydedicinin cevabından geliyor, yani aynen
+  gönderilemez: `mcp-session-id` başlığı (`spike-session`) ve `tools/call`'daki
+  araç adı (`ping`). Test bunların yerine sunucunun verdiği session id'yi ve
+  Mindy'nin bir aracını koyar. Gerisi aynen gider.
+- `EVAL test=kontrat testi: T20'de Claude Code'dan kaydedilen istekler, iki
+  alanı değiştirilerek sırayla sunucuya gönderiliyor, cevaplar MCP spec'ine
+  uyuyor`
+- `EVAL test=invariant: anahtarsız, yanlış anahtarlı ve Origin başlıklı
+  istekler hiçbir haritayı okumuyor ve değiştirmiyor`
+
+### T24. Terminal paneli
+
+- **Arayüz:** Pencerede terminal paneli. View menüsünde açıp kapatan bir
+  komut ve yer seçimi: sağ, alt, ayrı pencere. Araç çubuğunda bir buton
+  (`WindowToolbar`). Settings'te Claude komutunun alanı
+  (`SettingsWindowController`).
+- Terminal paneli kapalı gelir. Varsayılan yer sağ, tuval ile özellik paneli
+  arasında. Yer hatırlanır.
+- Shell kullanıcının login shell'i, etkileşimli. Haritanın klasöründe açılır,
+  kaydedilmemiş harita için ev klasöründe.
+- Düz ve ⌃ ile basılan tuşlar terminale, ⌘ ile basılanlar menüye gider.
+  SwiftTerm bunu kendiliğinden yapmıyor (T20'nin cevapları):
+  - ⌥ ile yazılan karakter için `optionAsMetaKey` false verilir.
+  - Menüde karşılığı olan bir ⌃ tuşunu menü alıyor. Terminal paneli seçiliyken
+    o tuş view'ın tuş olaylarında terminale verilir.
+  - ⌘ ile ⌃ birlikte basılınca tuş ⌘'li sayılır ve menüye gider. Örnek: Show
+    Sidebar, ⌃⌘S. Kararlar bu durumu açıkça söylemiyor, bu okuma
+    kullanıcıya sorulmadan seçildi (2026-12-10).
+  - Menüde karşılığı olmayan bir ⌘ tuşu bugün terminale gidiyor (⌘U,
+    `ESC[117;9u`). Yutulup yutulmayacağı task'ta seçilir.
+- Terminal paneli gizlenince içinde çalışan süreç durmaz.
+- Yeni menü komutu kısayol tablosuna kendiliğinden girer.
+  `ShortcutSettings`, `MainMenu`'nün kurduğu ve action'ı olan her menü
+  item'ını alıyor. T19'un tarama testi bunu kapsar.
+- UI testi gerçek Claude'u değil, sahte bir komutu başlatır. Komut bir
+  launch argümanıyla verilir, `-MindyLibrary` gibi
+  (`MindyUITests/Launch.swift`). Terminale `typeText` yerine yapıştırarak
+  yazılır, çünkü bu Mac'te `typeText` `i` harfini düşürüyor. İki şey
+  denenmedi: testin terminalin çıktısını nasıl okuyacağı, ve sandbox'taki
+  runner'ın terminale yapıştırıp yapıştıramayacağı.
+- `EVAL test=e2e: View menüsünden açılan terminal panelinde sahte komut
+  çalışıyor ve çıktısı görünüyor; terminal paneli alta alınıp app yeniden
+  açılınca altta duruyor`
+
+### T25. Claude'u başlatmak, hook'lar ve undo
+
+- **Arayüz:** Claude komutu Settings'ten gelir, varsayılanı `claude`. Mindy
+  sonuna şunları ekler: `--mcp-config`, `--settings` (hook'lar ve
+  `mcp__mindy__*` izni), `--append-system-prompt` (T26) ve `--session-id`
+  ya da `--resume`.
+- Komut bulunamazsa terminal paneli kurulum sayfasını ve Settings'teki alanı
+  gösterir. "Start Claude" düğmesi shell meşgulken kapalıdır.
+- UserPromptSubmit hook'u "Claude çalışıyor", Stop hook'u "bitti" der. Araç
+  çubuğundaki buton bunu gösterir. Pencere kapanırken Claude çalışıyorsa
+  önce sorulur.
+- Undo: bir istekte Claude'un yaptıkları tek adım, "Undo Claude".
+  `MindMapDocument`'ta adımı açan `change(to:named:)` ve son adımın içinde
+  değiştiren `amend(to:named:)` var. `amend` bir kayıttan sonra yeni bir
+  adım açıyor. Claude çalışırken kullanıcı kaydederse isteğin iki adıma
+  bölünmesinin kabul edilip edilmeyeceği task'ta kararlaştırılır.
+  - `amend` son adımın kimin olduğuna bakmıyor. Araya kullanıcının bir adımı
+    girdiyse Claude'un değişikliği onun içine girer. Adımın sahibini bu
+    yüzden aşağıdaki MindyCore mantığı tutar.
+  - Mindy `autosavesInPlace`'i ezmiyor (`Mindy/`'de grep, 0 sonuç). Otomatik
+    kaydın `isDocumentEdited`'ı sıfırlayıp `amend`'i yeni bir adıma zorlayıp
+    zorlamadığı denenmedi.
+- Adımın ne zaman açılıp kapandığı `MindyCore`'da durur. Kullanıcının bir
+  değişikliği adımı kapatır. Stop gelmezse adım, sonraki istekte ya da
+  kullanıcının ilk düzenlemesinde kapanır.
+- Değişiklik vurgusu: Claude'un eklediği ve değiştirdiği node'lar birkaç
+  saniye işaretlenir. Ekran sadece ilk değişiklik görünmüyorsa oraya kayar.
+  Seçim değişmez.
+- Session: dosya yolu ile session'ın eşlemesi `Library.json`'un yanında bir
+  dosyada durur. Devam edemezse yeni bir session başlar. Kaydedilmemiş
+  harita ilk kayda kadar hatırlanmaz.
+- `EVAL test=model: istek açıkken gelen değişiklikler tek adım; kullanıcının
+  değişikliği adımı kapatıyor; Stop gelmeyince sonraki istek adımı kapatıyor`
+- `EVAL test=e2e: sahte komut, Mindy'nin verdiği MCP ayarıyla sunucuya bir
+  değişiklik listesi gönderiyor ve iki hook'u çağırıyor; harita değişiyor,
+  tek bir ⌘Z hepsini geri alıyor`
+
+### T26. Rehber, kurallar ve gerçek Claude testi
+
+- `Mindy/MapGuide.md` app'in bundle'ında durur. XcodeGen onu bugün de
+  Resources'a koyuyor. 2026-12-09'da `xcodegen generate`'ten sonra
+  `project.pbxproj`'de "MapGuide.md in Resources" satırı vardı.
+- Rehberin çekirdeği her session'da `--append-system-prompt` ile gider.
+  Hemen ardından kullanıcının
+  `~/Library/Application Support/Mindy/MapRules.md`'si gelir, çakışırsa
+  kullanıcının kuralı kazanır. Ayrıntı, rehber aracıyla harita türüne göre
+  bölüm bölüm okunur.
+- Bir test, `docs/harita-ilkeleri.md` ile `Mindy/MapGuide.md`'nin aynı
+  kural kodlarını tanımladığını, ve her referansın tanımlı bir koda
+  gittiğini kontrol eder. Taban testi (floor): iki dosyada da en az bir kod
+  bulunuyor.
+- Gerçek Claude testi `MINDY_CLAUDE_COMMAND=<komut>` verilince koşar,
+  verilmezse atlanır. Boş bir haritaya sabit bir istek verir. İstek odak
+  sorusunu, okuyucuyu ve harita türünü de söyler. Kontrol: bir merkez node,
+  en az bir yapı link'i ve tek bir undo adımı. Testin nerede koşacağı
+  task'ta seçilir.
+- Bu task bitince:
+  - `CLAUDE.md`'ye gerçek Claude testinin komutu ve turun kod isimleri;
+  - `README.md`'ye terminal paneli, ve Claude Code'un isteğe bağlı olduğu;
+  - `SECURITY.md`'ye yerel sunucu, ve haritanın yazılarının Claude'a
+    gittiği.
+- `EVAL test=kontrat testi: iki dosya aynı kural kodlarını tanımlıyor; bir
+  kod bir dosyadan silinince test kırmızı`
+- `EVAL test=uçtan uca: gerçek Claude, sabit istekle boş haritada bir merkez
+  node ve yapı link'leri kuruyor, hepsi tek undo adımı`
+
 ## Plan sonu review (2026-12-06)
 
 T1–T13'ün tamamına üç reviewer baktı. Biri modele, formatlara ve içe

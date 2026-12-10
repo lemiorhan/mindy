@@ -116,6 +116,11 @@ xcodegen generate
 - `docs/kararlar.md`: Ürün kararları.
 - `docs/adr/`: Geri dönmesi pahalı ve ilk bakışta şaşırtıcı kararlar.
 - `docs/plan.md`: İlk sürümün planı.
+- `docs/harita-ilkeleri.md`: Bir haritanın nasıl kurulacağının kuralları ve
+  gerekçeleri. Kuralların Claude'a giden İngilizce hali `Mindy/MapGuide.md`,
+  aynı kodlarla. Bu repo'da harita içeriği üreten her yapay zeka işi, örneğin
+  örnek bir harita, bu kurallara uyar. Gerçek haritalardan üretilen
+  fixture'lar uymaz, onların içeriği orijinalinden gelir.
 
 Bir plan, bir karar dosyasıyla ya da bir ADR'la çelişirse karar dosyası ya da
 ADR kazanır.
@@ -133,6 +138,7 @@ yazıldıkları task'ta bu adı alır.
 | Link | `Link` (`source`, `target`) |
 | Yapı link'i / ilişki link'i | `Link.isStructural` true / false |
 | Kontrol noktası | `ControlPoint`, `Link.sourceControlPoint`, `Link.targetControlPoint` |
+| Link yazısı, ve tuvalde durduğu yer | `Link.text`, `setText(_:ofLink:)`, `Canvas.linkTexts` |
 | Bir node'un yapı link'i verdiği node'lar, sırasıyla | `structuralTargets(of:)` |
 | Bir node'un yapı link'i aldığı node'lar | `structuralSources(of:)` |
 | Merkez node | `Node.isCenter` |
@@ -183,6 +189,9 @@ yazıldıkları task'ta bu adı alır.
 | Tuval komutu | `CanvasCommand` |
 | Reddedilen kısayolun nedeni | `ShortcutRejection` |
 | Node'ların o anki yerleri: yerleşimin verdiği, komutlara verilen | `places`, `places(sizes:)` |
+| Harita aracının değişiklik listesi, ve listede önce açılan node'a etiket | `MapChange`, `NodeRef`, `apply(_:measurer:)` |
+| Reddedilen değişiklik listesinin nedeni | `MapChangeRejection` |
+| Haritanın Claude'a verilen girintili listesi | `outline(under:selection:linkSelection:)` |
 
 - Bir node'un yapı link'i verdiği node'ların sırası ayrı tutulmuyor. Sıra,
   yapı link'lerinin `MindMap.links` dizisindeki sırası.

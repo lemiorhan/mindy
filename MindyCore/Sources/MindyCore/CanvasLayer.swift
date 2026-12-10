@@ -8,10 +8,12 @@ import QuartzCore
 public final class CanvasLayer: CALayer {
     private static let selectionColor = CGColor(red: 0.04, green: 0.52, blue: 1, alpha: 1)
     private static let centerTitleColor = RGBAColor(red: 0.42, green: 0.45, blue: 0.5)
+    private static let linkTextColor = RGBAColor(red: 0.25, green: 0.27, blue: 0.3)
 
     private(set) var boxes: [NodeID: CGRect] = [:]
     private(set) var nodeLayers: [NodeID: TextLayer] = [:]
     private(set) var centerTitleLayers: [NodeID: TextLayer] = [:]
+    private(set) var linkTextLayers: [LinkID: TextLayer] = [:]
     private(set) var foldBadgeLayers: [NodeID: FoldBadgeLayer] = [:]
     /// The line, and the arrows at its two ends.
     private(set) var relationshipLayers: [LinkID: (line: CAShapeLayer, arrowhead: CAShapeLayer)] = [:]
@@ -93,6 +95,19 @@ public final class CanvasLayer: CALayer {
                 ?? TextLayer(text: title, look: look, frame: frame)
         }
 
+        let previousLinkTextLayers = linkTextLayers
+        linkTextLayers = [:]
+        let linkTextColor = looks.background.textColor(otherwise: Self.linkTextColor)
+        let linkTextLook = NodeLook(
+            color: linkTextColor, fill: looks.background, text: linkTextColor, border: nil, borderWidth: 0,
+            shape: .rect, textStyle: .linkText
+        )
+        for link in canvas.map.links {
+            guard let frame = canvas.linkTexts[link.id], let text = link.text else { continue }
+            linkTextLayers[link.id] = reused(previousLinkTextLayers[link.id], face: NodeFace(title: text), look: linkTextLook, frame: frame)
+                ?? TextLayer(text: text, look: linkTextLook, frame: frame)
+        }
+
         foldBadgeLayers = [:]
         for id in canvas.order {
             guard let badge = canvas.foldBadges[id] else { continue }
@@ -103,6 +118,7 @@ public final class CanvasLayer: CALayer {
         stack += canvas.order.map { nodeLayers[$0]! }
         stack += canvas.order.compactMap { foldBadgeLayers[$0] }
         stack += canvas.map.links.compactMap { relationshipLayers[$0.id] }.flatMap { [$0.line, $0.arrowhead] }
+        stack += canvas.map.links.compactMap { linkTextLayers[$0.id] }
         stack += canvas.order.compactMap { centerTitleLayers[$0] }
         stack.append(selectionLayer)
         stack.append(guideLayer)
@@ -261,7 +277,8 @@ public final class CanvasLayer: CALayer {
         // In a window, a redrawn layer would otherwise animate its scale and fade in its new text.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for layer in Array(nodeLayers.values) + Array(centerTitleLayers.values) + Array(foldBadgeLayers.values) as [CALayer] {
+        for layer in Array(nodeLayers.values) + Array(centerTitleLayers.values) + Array(linkTextLayers.values)
+            + Array(foldBadgeLayers.values) as [CALayer] {
             let scale = layer.frame.intersects(visible) ? backingScale * magnification : min(layer.contentsScale, backingScale)
             if layer.contentsScale != scale {
                 layer.contentsScale = scale

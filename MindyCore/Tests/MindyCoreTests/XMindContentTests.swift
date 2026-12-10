@@ -170,8 +170,19 @@ struct XMindContentTests {
             "Labels": 1, "Custom widths": 2, "Node field futureThing": 1, "Note formatting": 1, "Marker smiley-laugh": 1,
             "Images missing from the file": 1, "Images from the web": 1, "Extension org.xmind.ui.spreadsheet": 1,
             "Numbering": 1, "Nodes of kind summary": 2, "Sheet field brandNew": 1, "Zones": 1, "Marker legend": 1,
-            "Compact layout": 1, "Sheet extension org.xmind.ui.task": 1, "Relationship titles": 1,
+            "Compact layout": 1, "Sheet extension org.xmind.ui.task": 1,
         ])
+    }
+
+    /// Mindy draws a link's text in one format, so a run's own format is left out.
+    @Test func aRelationshipsTextIsReadAndOnlyItsRunFormattingIsReported() throws {
+        let content = sheet(
+            #"{"id": "a", "title": "A"}, {"id": "b", "title": "B"}"#,
+            extra: #""relationships": [{"id": "r", "end1Id": "a", "end2Id": "b", "title": "uses", "attributedTitle": [{"text": "uses"}]}, {"id": "q", "end1Id": "b", "end2Id": "a", "title": "feeds", "attributedTitle": [{"text": "fe"}, {"text": "eds", "fo:font-weight": "bold"}]}],"#
+        )
+        let result = try XMindImport(data: archive(["content.json": Data(content.utf8)]))
+        #expect(Set(result.map.links.filter { !$0.isStructural }.compactMap(\.text)) == ["uses", "feeds"])
+        #expect(result.skipped == ["Relationship text formatting": 1])
     }
 
     /// Relationship titles that spell nothing draw nothing, so they are not left out.
@@ -180,6 +191,9 @@ struct XMindContentTests {
             #"{"id": "a", "title": "A", "class": "topic", "branch": "folded", "href": "https://example.com"}, {"id": "b", "title": "B"}"#,
             extra: #""relationships": [{"id": "r", "end1Id": "a", "end2Id": "b", "title": ""}, {"id": "q", "end1Id": "b", "end2Id": "a", "attributedTitle": [{"text": ""}]}],"#
         )
-        #expect(try XMindImport(data: archive(["content.json": Data(content.utf8)])).skipped == [:])
+        let result = try XMindImport(data: archive(["content.json": Data(content.utf8)]))
+        #expect(result.skipped == [:])
+        #expect(result.map.links.filter { !$0.isStructural }.count == 2)
+        #expect(result.map.links.allSatisfy { $0.text == nil })
     }
 }
