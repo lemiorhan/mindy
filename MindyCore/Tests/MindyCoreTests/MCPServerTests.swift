@@ -25,6 +25,12 @@ final class FakeHost: MapHost {
         applies += 1
         return try stored.apply(changes, measurer: &measurer)
     }
+
+    var hooks: [ClaudeHook] = []
+
+    func claudeHook(_ hook: ClaudeHook) {
+        hooks.append(hook)
+    }
 }
 
 /// A center "Costs" (1) and under it "Rent" (2), through link 3.
@@ -70,7 +76,7 @@ func toolResult(_ response: HTTPResponse) throws -> (text: String, isError: Bool
 @MainActor
 @Suite("MCP server")
 struct MCPServerTests {
-    let server = MCPServer(version: "test")
+    let server = MCPServer(version: "test", guide: sampleGuide)
     let host = FakeHost(costsMap())
     let key: String
 
@@ -150,16 +156,38 @@ struct MCPServerTests {
         #expect(try body(tool) == ["jsonrpc": "2.0", "id": 1, "error": ["code": -32602, "message": "Unknown tool: ping"]])
     }
 
-    @Test func theToolListNamesBothMapToolsWithObjectSchemas() async throws {
+    @Test func theToolListNamesTheMapToolsAndTheGuideWithObjectSchemas() async throws {
         let response = await server.respond(to: rpc("tools/list", key: key))
         guard case .array(let tools)? = try body(response)["result"]?["tools"] else {
             Issue.record("no tool list")
             return
         }
-        #expect(tools.map { $0["name"] } == ["read_map", "change_map"])
+        #expect(tools.map { $0["name"] } == ["read_map", "change_map", "read_guide"])
         for tool in tools {
             #expect(tool["inputSchema"]?["type"] == "object")
             #expect(tool["description"]?.string?.isEmpty == false)
+        }
+        #expect(tools.last?["inputSchema"]?["properties"]?["mapType"]?["enum"] == ["subject", "source summary"])
+    }
+
+    @Test func readGuideGivesTheGuideAfterTheCoreWithOneMapTypeOrAll() async throws {
+        let one = try toolResult(await server.respond(to: call("read_guide", ["mapType": "source summary"], key: key)))
+        #expect(one == ("## Process\n\nSteps.\n\n## Map types\n\nPick one.\n\n### Source summary\n\nClaims.\n\n## Checklist\n\n1. Done.", false))
+        let all = try toolResult(await server.respond(to: call("read_guide", [:], key: key)))
+        #expect(all.isError == false)
+        #expect(all.text.contains("### Subject\n\nAngles.\n\n### Source summary"))
+    }
+
+    @Test func readGuideRefusesAMapTypeItDoesNotHaveAndAnUnknownArgument() async throws {
+        let unknownType = "\"mapType\" must be one of \"subject\", \"source summary\"."
+        let cases: [(JSON, String)] = [
+            (["mapType": "decision"], unknownType),
+            (["mapType": 3], unknownType),
+            (["type": "subject"], "\"type\" is not an argument of read_guide."),
+        ]
+        for (arguments, message) in cases {
+            let result = try toolResult(await server.respond(to: call("read_guide", arguments, key: key)))
+            #expect(result == (message, true))
         }
     }
 

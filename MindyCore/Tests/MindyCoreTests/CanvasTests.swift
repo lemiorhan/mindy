@@ -562,6 +562,23 @@ struct CanvasLayerTests {
         #expect(layer.sublayers.map { Array($0.suffix(3)) } == [layer.selectionLayer, layer.guideLayer, layer.selectionRectangleLayer])
     }
 
+    @Test func aHighlightOutlinesEachNodeOutsideTheSelectionAndFollowsItsBoxWhenTheMapChanges() {
+        let (map, center, right, _) = layered()
+        let layer = CanvasLayer(canvas: canvas(map))
+        layer.highlighted = [center]
+        #expect(layer.highlightLayer.path?.boundingBox == CGRect(x: -56, y: -26, width: 112, height: 52))
+        #expect(layer.sublayers.map { Array($0.suffix(4)) }
+            == [layer.highlightLayer, layer.selectionLayer, layer.guideLayer, layer.selectionRectangleLayer])
+
+        layer.highlighted = [right]
+        var moved = map
+        moved.pin(right, at: CGPoint(x: 500, y: 300))
+        layer.update(to: canvas(moved))
+        #expect(layer.highlightLayer.path?.boundingBox == CGRect(x: 444, y: 274, width: 112, height: 52))
+        layer.highlighted = []
+        #expect(layer.highlightLayer.path?.isEmpty == true)
+    }
+
     /// Text drawn at a scale finer than the screen costs memory with the square of the
     /// scale, so only what is on screen keeps it.
     @Test func zoomingRedrawsVisibleTextAtTheZoomedScaleAndBringsTheRestDownToTheScreens() throws {

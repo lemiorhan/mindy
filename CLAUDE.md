@@ -57,6 +57,19 @@ de oradan okuyor (2026-12-10). `-skipPackagePluginValidation` kullanılmaz.
   - En büyük haritayı PNG ve PDF olarak dışa verip süresini yazdıran test.
     Sonuçları `docs/plan.md`, T13'te:
     `MINDY_XMIND_ARCHIVE=<arşiv> swift test --package-path MindyCore --filter ExportCostTests`
+- Gerçek Claude testi sadece `MINDY_CLAUDE_COMMAND` verilince koşar. Değeri
+  Claude Code'u başlatan komut, örneğin `claude`. Test Claude Code'a `-p`
+  ile tek bir istek verir ve para harcar, üst sınırı 10 dolar. Koşmadan önce
+  kullanıcıya sor:
+  `MINDY_CLAUDE_COMMAND=<komut> swift test --package-path MindyCore --filter RealClaudeTests`
+  Test her koşuyu `.build/real-claude/<zaman>/` altına yazar.
+  `costs.tsv`'de her model çağrısı bir satır: modeli, advisor olup
+  olmadığı, token'ları ve doları. Sonda her modelin toplamı, Claude Code'un
+  kendi hesapladığı tutarın yanında durur. İkisi tutmazsa testteki
+  `prices` tablosu eskimiştir. Claude Code'un ham çıktısı `stream.jsonl`'da.
+  Log'u yazan kod `stream-json` çıktısını, Claude Code'un konuşma kaydında
+  görülen biçimde varsayıyor. Bu biçim `stream-json`'da henüz görülmedi.
+  Görülmezse test log boş kaldığı için kırmızı olur.
 - `tools/` altındaki Python script'lerinin testleri:
   `python3 -I -m unittest discover -s tools`
 - Bir fixture'ı yeniden üretmek iki adım. Önce orijinal anonimleştirilir:
@@ -85,7 +98,20 @@ de oradan okuyor (2026-12-10). `-skipPackagePluginValidation` kullanılmaz.
 - Terminal panelinin yeri bir defaults key'inde durur. UI testleri key'in
   adını `-MindyTerminalPlacementKey` ile verir. `-MindyTerminalScript <yol>`
   verilirse terminal paneli kullanıcının shell'i yerine o script'i
-  `/bin/sh` ile çalıştırır.
+  `/bin/sh` ile çalıştırır, ve Claude'u başlatmaz. `-MindyTerminalShell
+  <yol>` verilirse kullanıcının shell'i yerine o shell çalışır.
+  `ClaudeTests` `/bin/sh` verir. Kullanıcının shell'i startup dosyalarını
+  okur. Bu Mac'te `.zshrc` PATH'e Dropbox'taki bir klasörü koyuyor. Shell
+  onu açarken macOS Mindy için izin sordu ve test beklerken düştü
+  (2026-12-10).
+- Claude'u başlatan komut Settings'te, defaults'ta `ClaudeCommand`'dadır. UI
+  testleri onu `-ClaudeCommand <komut>` ile verir: `ClaudeTests`'te Claude
+  yerine geçen bir `sh` script'i. Haritaların session'ları `Library.json`'un
+  yanında `Sessions.json`'da durur. UI testleri her açılışa ayrı, henüz
+  olmayan bir dosyayı `-MindySessions <yol>` ile verir. Kullanıcının harita
+  kuralları da orada, `MapRules.md`'de durur. UI testleri kendi dosyalarını
+  `-MindyMapRules <yol>` ile verir. Vermezlerse `Launch.swift` olmayan bir
+  dosya verir.
 - UI testlerinde yazı ve fare:
   - Bu Mac'te `typeText` her `i` harfini düşürüyor. Klavye düzeni
     Turkish-QWERTY-PC. Sebebin bu olduğu doğrulanmadı. Testte yazılan
@@ -209,11 +235,17 @@ yazıldıkları task'ta bu adı alır.
 | Haritanın Claude'a verilen girintili listesi | `outline(under:selection:linkSelection:)` |
 | MCP sunucusu, ve sunucunun okuyup değiştirdiği harita penceresi | `MCPServer`, `MapHost` |
 | Anahtar | `MCPServer.register(_:)`'ın döndüğü yazı |
-| Harita araçları | `read_map`, `change_map` (`MCPServer.tools`) |
+| Harita araçları | `read_map`, `change_map`, `read_guide` (`MCPServer.tools`) |
 | Okunamayan değişiklik listesinin nedeni | `MapChangeReadError` |
 | Terminal paneli, ve yeri | `TerminalPanel`, `TerminalPlacement` |
 | Terminal panelinin shell'i: ortamı ve login adı | `TerminalShell` |
 | İstek, ve Claude'un değişikliğinin hangi undo adımına girdiği | `ClaudeRequests` |
+| Claude Code'un hook'larının haritaya söyledikleri, ve bir session | `ClaudeHook`, `ClaudeSession` |
+| Claude'u başlatmak: dosyalar ve komut satırı | `ClaudeLaunch`, `files(prompt:)`, `commandLine` |
+| Bir harita dosyasının devam ettiği session | `ClaudeSessions`, app'te `Claude` |
+| Değişiklik vurgusu, ve vurgulanan node'lar | `changedNodes(since:)`, `CanvasLayer.highlighted` |
+| Rehber: çekirdeği, ve harita türüne göre ayrıntısı | `MapGuide`, `core`, `detail(mapType:)` |
+| Kullanıcının harita kuralları | `MapRules.md`, `MapGuide.prompt(userRules:)` |
 
 - Bir node'un yapı link'i verdiği node'ların sırası ayrı tutulmuyor. Sıra,
   yapı link'lerinin `MindMap.links` dizisindeki sırası.

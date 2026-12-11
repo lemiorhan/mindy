@@ -10,9 +10,14 @@ enum TerminalPlacement: String {
 /// it and a window of its own, and never made again, so its shell goes on running. The shell
 /// starts the first time the panel is shown and ends with the map's window.
 ///
+/// The shell starts Claude Code first (`ClaudeLaunch`). Whenever the shell has the terminal
+/// to itself, a bar above it offers to start Claude again.
+///
 /// The placement is remembered for every map under the defaults key the
 /// `MindyTerminalPlacementKey` argument names, which UI tests pass. UI tests also pass
-/// `MindyTerminalScript`, a script the panel runs with `/bin/sh` in place of the user's shell.
+/// `MindyTerminalScript`, a script the panel runs with `/bin/sh` in place of the user's
+/// shell, and then Claude is not started; or `MindyTerminalShell`, a shell in place of the
+/// user's, so the user's startup files stay out of the test.
 @MainActor
 final class TerminalPanel: NSObject {
     private(set) var placement: TerminalPlacement
@@ -25,6 +30,21 @@ final class TerminalPanel: NSObject {
     private let middle: NSSplitView
     private let container = TerminalContainer()
     private var terminalView: TerminalPanelView?
+    private let bar = ClaudeBar()
+    private var launch: ClaudeLaunch?
+    private var launchFolder: URL?
+    private var isStarting = false
+    /// The map's window closed while the shell waited for the server's port.
+    private var hasEnded = false
+    private var claudeHasStarted = false
+    /// Sessions Claude could not resume, as when the command now keeps its conversations in
+    /// another folder. The next start begins a new one. A shell slow to read its startup
+    /// files can show the bar before Claude starts; SessionStart takes the session out again.
+    private var unresumable: Set<String> = []
+    private var idleChecks = 0
+    private var shellCheck: Timer?
+    private var terminalBelowBar: NSLayoutConstraint?
+    private var terminalAtTop: NSLayoutConstraint?
     private let rightController = NSViewController()
     private var rightItem: NSSplitViewItem?
     private var windowController: TerminalWindowController?
@@ -46,6 +66,8 @@ final class TerminalPanel: NSObject {
         super.init()
         rightController.view = NSView()
         middle.delegate = self
+        bar.start.target = self
+        bar.start.action = #selector(startClaude(_:))
     }
 
     func toggle() {
@@ -54,7 +76,7 @@ final class TerminalPanel: NSObject {
 
     func show() {
         let terminalView = terminalView ?? makeTerminalView()
-        if !terminalView.process.running {
+        if !terminalView.process.running, !isStarting {
             start(terminalView)
         }
         if !isShown {
@@ -94,17 +116,48 @@ final class TerminalPanel: NSObject {
     }
 
     /// Hangs up the shell, as Terminal does when its window closes. An interactive zsh
-    /// ignores the SIGTERM that SwiftTerm's `terminate()` sends (2026-12-10).
+    /// ignores the SIGTERM that SwiftTerm's `terminate()` sends. The job in front of the
+    /// shell, Claude, is hung up by macOS when the shell ends (`docs/plan.md`, "Üçüncü
+    /// turun review'ü").
     func end() {
-        guard let pid = terminalView?.process.shellPid, pid > 0 else { return }
-        kill(pid, SIGHUP)
+        hasEnded = true
+        shellCheck?.invalidate()
+        if let launchFolder {
+            try? FileManager.default.removeItem(at: launchFolder)
+        }
+        guard let process = terminalView?.process, process.running else { return }
+        kill(process.shellPid, SIGHUP)
+    }
+
+    /// Claude Code's SessionStart hook came: what the bar says from now on, if Claude quits.
+    func claudeStarted() {
+        claudeHasStarted = true
+        if case .resume(let id) = launch?.session {
+            unresumable.remove(id)
+        }
     }
 
     private func makeTerminalView() -> TerminalPanelView {
         let terminalView = TerminalPanelView(frame: NSRect(x: 0, y: 0, width: Self.rightWidth, height: 400))
         terminalView.optionAsMetaKey = false
         terminalView.processDelegate = self
-        pin(terminalView, in: container)
+        for view in [bar, terminalView] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(view)
+        }
+        let atTop = terminalView.topAnchor.constraint(equalTo: container.topAnchor)
+        terminalAtTop = atTop
+        terminalBelowBar = terminalView.topAnchor.constraint(equalTo: bar.bottomAnchor)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: container.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            atTop,
+            terminalView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            terminalView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            terminalView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+        ])
+        showBar(false)
         container.terminalView = terminalView
         self.terminalView = terminalView
         return terminalView
@@ -112,16 +165,126 @@ final class TerminalPanel: NSObject {
 
     private func start(_ terminalView: TerminalPanelView) {
         let folder = document?.fileURL?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
-        let environment = TerminalShell.environment(inheriting: ProcessInfo.processInfo.environment).map { "\($0.key)=\($0.value)" }
+        var environment = TerminalShell.environment(inheriting: ProcessInfo.processInfo.environment)
         if let script = UserDefaults.standard.string(forKey: "MindyTerminalScript") {
-            terminalView.startProcess(executable: "/bin/sh", args: [script], environment: environment, currentDirectory: folder.path)
-        } else {
-            let shell = getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? "/bin/zsh"
             terminalView.startProcess(
-                executable: shell, environment: environment, execName: TerminalShell.loginName(ofShellAt: shell),
-                currentDirectory: folder.path
-            )
+                executable: "/bin/sh", args: [script], environment: Self.lines(environment), currentDirectory: folder.path)
+            return
         }
+        guard let document else { return }
+        let shell = UserDefaults.standard.string(forKey: "MindyTerminalShell")
+            ?? getpwuid(getuid()).map { String(cString: $0.pointee.pw_shell) } ?? "/bin/zsh"
+        let execName = TerminalShell.loginName(ofShellAt: shell)
+        isStarting = true
+        Task {
+            defer { isStarting = false }
+            let port = try? await Claude.port()
+            guard !hasEnded else { return }
+            guard let port, let files = try? write(
+                ClaudeLaunch(command: Claude.command, port: port, key: document.claudeKey, session: session())
+            ) else {
+                terminalView.startProcess(
+                    executable: shell, environment: Self.lines(environment), execName: execName, currentDirectory: folder.path)
+                return
+            }
+            environment.merge(files) { _, path in path }
+            claudeHasStarted = false
+            terminalView.startProcess(
+                executable: shell, args: launch!.shellArguments(shell: shell), environment: Self.lines(environment),
+                execName: execName, currentDirectory: folder.path
+            )
+            watchShell()
+        }
+    }
+
+    private static func lines(_ environment: [String: String]) -> [String] {
+        environment.map { "\($0.key)=\($0.value)" }
+    }
+
+    /// The conversation Claude Code last reported for this map, while Claude can resume it.
+    private func session() -> ClaudeLaunch.Session {
+        let known = (document?.claudeSession ?? document?.fileURL.flatMap(Claude.session(of:)))
+            .flatMap { unresumable.contains($0.id) ? nil : $0 }
+        return ClaudeLaunch.session(continuing: known) { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    /// The files go in a folder of the panel's own, under the user's temporary folder,
+    /// which only the user can read: they carry the map's key. Gives each file's path under
+    /// its environment variable.
+    private func write(_ launch: ClaudeLaunch) throws -> [String: String] {
+        if let launchFolder {
+            try? FileManager.default.removeItem(at: launchFolder)
+        }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Mindy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let paths = try Self.write(launch, in: folder)
+        self.launch = launch
+        launchFolder = folder
+        return paths
+    }
+
+    private static func write(_ launch: ClaudeLaunch, in folder: URL) throws -> [String: String] {
+        var paths: [String: String] = [:]
+        for file in launch.files(prompt: Claude.prompt) {
+            let url = folder.appending(path: file.name)
+            try file.contents.write(to: url)
+            paths[file.variable] = url.path
+        }
+        return paths
+    }
+
+    /// Types the command line into the shell, as the user would, with the command Settings
+    /// gives now. The button is there only while the shell has the terminal to itself.
+    @objc private func startClaude(_ sender: Any?) {
+        guard var launch, let terminalView, let launchFolder, isShellIdle else { return }
+        launch.command = Claude.command
+        launch.session = session()
+        _ = try? Self.write(launch, in: launchFolder)
+        self.launch = launch
+        claudeHasStarted = false
+        terminalView.send(data: ArraySlice(Array((Self.clearLine + launch.commandLine + "\r").utf8)))
+        terminalView.window?.makeFirstResponder(terminalView)
+    }
+
+    /// ⌃E ⌃U: what is half typed at the prompt would otherwise run in front of the command.
+    private static let clearLine = "\u{05}\u{15}"
+
+    /// The shell has the terminal to itself when it is the terminal's foreground process
+    /// group: a job it runs, Claude among them, has a group of its own (2026-12-10).
+    private var isShellIdle: Bool {
+        guard let process = terminalView?.process, process.running else { return false }
+        return tcgetpgrp(process.childfd) == process.shellPid
+    }
+
+    /// A login shell reading its startup files has the terminal to itself too, so the bar
+    /// waits for a second look.
+    private func watchShell() {
+        shellCheck?.invalidate()
+        idleChecks = 0
+        shellCheck = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkShell() }
+        }
+    }
+
+    private func checkShell() {
+        idleChecks = isShellIdle ? idleChecks + 1 : 0
+        let showsBar = idleChecks >= 2
+        if showsBar, bar.isHidden {
+            document?.claudeQuit()
+            if !claudeHasStarted, case .resume(let id) = launch?.session {
+                unresumable.insert(id)
+            }
+            bar.show(hasStarted: claudeHasStarted)
+        }
+        showBar(showsBar)
+    }
+
+    /// The constraint that goes is turned off first, so the two never hold at once.
+    private func showBar(_ shown: Bool) {
+        bar.isHidden = !shown
+        let (on, off) = shown ? (terminalBelowBar, terminalAtTop) : (terminalAtTop, terminalBelowBar)
+        off?.isActive = false
+        on?.isActive = true
     }
 
     private func attach() {
@@ -192,6 +355,10 @@ final class TerminalPanel: NSObject {
 /// Closing the panel's own window hides the panel. AppKit takes the window's controller
 /// out of the document then, so the next one is made afresh.
 extension TerminalPanel: NSWindowDelegate {
+    func windowDidBecomeKey(_ notification: Notification) {
+        document?.endEditing()
+    }
+
     func windowWillClose(_ notification: Notification) {
         container.removeFromSuperview()
         isShown = false
@@ -215,6 +382,9 @@ extension TerminalPanel: LocalProcessTerminalViewDelegate {
 
     /// The next time the panel is shown, a new shell starts.
     func processTerminated(source: TerminalView, exitCode: Int32?) {
+        shellCheck?.invalidate()
+        showBar(false)
+        document?.claudeQuit()
         source.feed(text: "\r\n[Process completed]\r\n")
     }
 }
@@ -264,6 +434,58 @@ final class TerminalPanelView: LocalProcessTerminalView {
 
     override func accessibilityValue() -> Any? {
         String(decoding: getBufferAsData(), as: UTF8.self)
+    }
+}
+
+/// Above the terminal while Claude is not running in it.
+private final class ClaudeBar: NSView {
+    let start = NSButton(title: "Start Claude", target: nil, action: nil)
+    private let message = NSTextField(labelWithString: "")
+    private let setup = NSButton(title: "Install Claude Code\u{2026}", target: nil, action: nil)
+    private let settings = NSButton(title: "Settings\u{2026}", target: nil, action: nil)
+
+    init() {
+        super.init(frame: .zero)
+        setAccessibilityIdentifier("claudeBar")
+        start.setAccessibilityIdentifier("startClaude")
+        start.bezelStyle = .push
+        message.setAccessibilityIdentifier("claudeBarMessage")
+        message.lineBreakMode = .byTruncatingTail
+        message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setup.target = self
+        setup.action = #selector(openSetup(_:))
+        settings.target = self
+        settings.action = #selector(openSettings(_:))
+        let stack = NSStackView(views: [message, NSView(), setup, settings, start])
+        stack.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("ClaudeBar is not loaded from a nib")
+    }
+
+    /// Claude Code that never started is most likely not installed, or not the command
+    /// Settings gives.
+    func show(hasStarted: Bool) {
+        message.stringValue = hasStarted ? "Claude Code has quit." : "Claude Code did not start."
+        setup.isHidden = hasStarted
+        settings.isHidden = hasStarted
+    }
+
+    @objc private func openSetup(_ sender: Any?) {
+        NSWorkspace.shared.open(Claude.setupPage)
+    }
+
+    @objc private func openSettings(_ sender: Any?) {
+        SettingsWindowController.showSettings(sender)
     }
 }
 

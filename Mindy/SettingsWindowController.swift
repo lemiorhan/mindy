@@ -1,14 +1,16 @@
 import AppKit
 import MindyCore
 
-/// Every command and its shortcut. Clicking a shortcut records the next key pressed, and
-/// Esc stops recording without changing it.
+/// The command that starts Claude Code in a terminal panel, and every command and its
+/// shortcut. Clicking a shortcut records the next key pressed, and Esc stops recording
+/// without changing it.
 @MainActor
 final class SettingsWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
     static let shared = SettingsWindowController()
 
     private let table = NSTableView()
     private let search = NSSearchField()
+    private let claudeCommand = NSTextField()
     private let message = NSTextField(wrappingLabelWithString: "")
     private var shown: [Shortcuts.Command] = []
 
@@ -20,6 +22,15 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         window.title = "Settings"
         window.isReleasedWhenClosed = false
         super.init(window: window)
+
+        claudeCommand.placeholderString = Claude.defaultCommand
+        claudeCommand.stringValue = UserDefaults.standard.string(forKey: Claude.commandKey) ?? ""
+        claudeCommand.identifier = NSUserInterfaceItemIdentifier("claudeCommand")
+        claudeCommand.delegate = self
+        let claudeRow = NSStackView(views: [NSTextField(labelWithString: "Claude Code command:"), claudeCommand])
+        let claudeNote = NSTextField(wrappingLabelWithString:
+            "Terminal panels start Claude Code with this command, and Mindy adds its own arguments after it.")
+        claudeNote.textColor = .secondaryLabelColor
 
         search.placeholderString = "Search Commands"
         search.identifier = NSUserInterfaceItemIdentifier("shortcutSearch")
@@ -48,11 +59,12 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
             NSView(),
             NSButton(title: "Restore All Defaults", target: self, action: #selector(restoreAllDefaults(_:))),
         ])
-        let stack = NSStackView(views: [search, scroll, message, buttons])
+        let stack = NSStackView(views: [claudeRow, claudeNote, search, scroll, message, buttons])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-        for view in [search, scroll, message, buttons] {
+        stack.setCustomSpacing(20, after: claudeNote)
+        for view in [claudeRow, claudeNote, search, scroll, message, buttons] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32).isActive = true
         }
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
@@ -81,7 +93,13 @@ final class SettingsWindowController: NSWindowController, NSTableViewDataSource,
         table.reloadData()
     }
 
+    /// An empty command is the default one.
     func controlTextDidChange(_ notification: Notification) {
+        guard notification.object as? NSTextField !== claudeCommand else {
+            let command = claudeCommand.stringValue.trimmingCharacters(in: .whitespaces)
+            UserDefaults.standard.set(command.isEmpty ? nil : command, forKey: Claude.commandKey)
+            return
+        }
         show(ShortcutSettings.shared.shortcuts.commands)
     }
 

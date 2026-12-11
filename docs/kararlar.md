@@ -434,9 +434,10 @@ Kullanıcı bunları 2026-12-09'da istedi ve seçti.
 Kullanıcı bunları 2026-12-09'daki iki sorgu session'ında istedi ve seçti.
 "Önerildi" diye işaretlenenler kullanıcıya ayrıca sorulmadı. Claude önerdi,
 kullanıcı aynı gün hepsini bir özetle birlikte onayladı. 2026-12-10'da link
-yazısı, harita araçlarının `MindyCore`'daki modeli, MCP sunucusu ve terminal
-paneli yazıldı. Sunucu app'e henüz bağlanmadı, terminal panelinde Claude
-henüz başlamıyor. Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
+yazısı, harita araçlarının `MindyCore`'daki modeli, MCP sunucusu, terminal
+paneli ve Claude'u başlatmak yazıldı. Aynı gün Claude harita kurallarını da
+almaya başladı (T26), terminal panelinin ve Claude'un UI testleri de geçti
+(`docs/plan.md`, "Üçüncü tur").
 
 ### Claude ve harita
 
@@ -519,8 +520,9 @@ henüz başlamıyor. Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü t
   izniyle başlatır. Dosya, shell ve web izinleri kullanıcının Claude Code
   ayarlarında kalır.
 - T23'te kullanıcıya sorulmadan seçilenler (2026-12-10):
-  - İki harita aracı var: haritayı okuyan `read_map` ve değişiklik listesini
-    uygulayan `change_map`.
+  - Haritayı okuyan `read_map` ve değişiklik listesini uygulayan
+    `change_map`. T26 üçüncü bir araç ekledi: rehberin ayrıntısını okuyan
+    `read_guide`.
   - Bir değişikliğin türü, `MapChange`'in o türdeki case'inin adıyla yazılır,
     örneğin `addNode`. Alanların adları `MapChange.schemas`'ta.
   - Sadece rakamlardan oluşan bir yazı node id'si sayılır, çünkü Claude
@@ -544,10 +546,11 @@ henüz başlamıyor. Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü t
 - Başlatma (önerildi):
   - Shell, kullanıcının login shell'i, etkileşimli açılır. Böylece
     `.zshrc`'de tanımlı bir komut da bulunur.
-  - Mindy her terminal paneli için iki dosya yazar: MCP ayarı
-    (`--mcp-config`), ve hook'larla izin kuralını taşıyan ayar
-    (`--settings`). Dosyaların yolu ve anahtar shell'e environment değişkeni
-    olarak verilir.
+  - Mindy her terminal paneli için dört dosya yazar: MCP ayarı
+    (`--mcp-config`), hook'larla izin kuralını taşıyan ayar (`--settings`),
+    Claude'a giden rehber (`--append-system-prompt-file`, T26) ve hook'un
+    gönderdiği header'lar. Dosyaların yolu shell'e environment değişkeni
+    olarak verilir. Anahtar dosyaların içindedir (T25'te değişti, aşağıda).
   - Komut shell'in ilk işi olarak çalışır, terminale elle yazılmış gibi
     görünmez.
   - "Start Claude" düğmesi komutu shell'e yazar. Shell'de o an başka bir şey
@@ -602,14 +605,76 @@ henüz başlamıyor. Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü t
     `en_US.UTF-8` verilir.
   - Shell çıkınca terminalde "[Process completed]" yazar. Terminal paneli
     bir sonraki açılışında yeni bir shell başlatır.
-  - Harita penceresi kapanınca Mindy shell'e SIGHUP gönderir, Terminal gibi.
-    Etkileşimli zsh SIGTERM'ü yok sayıyor (`docs/plan.md`, T24).
+  - Harita penceresi kapanınca Mindy shell'e SIGHUP gönderir, Terminal
+    gibi. Etkileşimli zsh SIGTERM'ü yok sayıyor. Shell bitince, shell'in o an
+    önünde çalışan işi, örneğin Claude'u, macOS kapatıyor. Mindy o işe
+    ayrıca SIGHUP göndermez: gönderdiği bir dönem oldu, ama gerekmediği
+    ölçüldü (`docs/plan.md`, "Üçüncü turun review'ü"). SIGHUP'ı yok sayıp
+    açık kalan bir shell'in önündeki işe ne olduğu denenmedi.
   - Terminal panelinin ayrı penceresi kapanınca panel gizlenir. Harita
     penceresi kapanınca o pencere de kapanır.
   - Terminalin renkleri macOS'un yazı renkleridir, koyu modu izler. Koyu
     modu izlediği doğrulanmadı.
   - Panelin ilk genişliği sağda 420, ilk yüksekliği altta 220 punto.
     Kullanıcının sürükleyerek verdiği boyut hatırlanmaz.
+- T25'te kullanıcıya sorulmadan seçilenler (2026-12-10):
+  - Anahtar environment değişkeniyle değil, iki dosyanın içinde verilir:
+    MCP ayarında ve hook'un header'larında. Claude Code'un dökümanı
+    `--mcp-config` dosyasında değişken açılımı olup olmadığını yazmıyor.
+    Dosyalar kullanıcının geçici klasöründe duruyor, onu sadece kullanıcı
+    okuyabiliyor. Harita penceresi kapanınca silinir.
+  - Hook komutu anahtarı argümanlarında taşımaz, header'ları dosyadan
+    okur. Mac'in başka bir kullanıcısı çalışan bir komutun argümanlarını
+    `ps` ile okuyabiliyor. Bu Mac'te doğrulandı (2026-12-10).
+  - Hook'lar Mindy'ye `curl` ile, MCP sunucusunun `/hooks` yoluna,
+    haritanın anahtarıyla gelir. Hook komutu hiçbir şey yazmaz, ve her
+    zaman başarıyla biter. Yazdığı şey Claude'a giderdi, exit 2 de
+    kullanıcının isteğini engellerdi.
+  - Esc ile kesilen istek Claude Code'un `Interrupt` hook'uyla biter. Bu
+    hook Claude Code 2.1.335'te geldi. Stop hook'u o durumda çalışmıyor.
+  - Claude ancak o haritanın session'ını başlattığı biliniyorsa ve
+    session'ın transcript dosyası duruyorsa `--resume` ile devam eder.
+    Yoksa yeni session başlar. Hiç mesaj yazılmamış bir session'ın
+    transcript'i yok, ona devam edilmez.
+  - `--resume` Claude'u başlatamazsa terminal panelinin üstündeki şerit
+    "Claude Code did not start." der. "Start Claude" o zaman yeni bir
+    session başlatır. Örnek: komut başka bir config klasörü kullanan bir
+    komutla değişmiş.
+  - Şerit, shell terminali iki saniye boyunca kendine aldığında çıkar.
+    Claude hiç başlamadıysa kurulum sayfasını ve Settings'i gösterir.
+    Claude çıktıysa sadece "Start Claude"ı.
+  - "Start Claude" komut satırını terminale yazar, kullanıcı onu görür.
+    Komut Settings'in o anki komutudur.
+  - Shell terminali kendine aldığında Claude çalışmıyor sayılır, hook'lar
+    ne demiş olursa olsun.
+  - Kullanıcı özellik panelinde bir nota, web adresine ya da link yazısına
+    yazarken de Claude'un değişikliği bekler.
+  - Terminal ayrı penceredeyse, terminalin penceresi öne gelince harita
+    penceresindeki başlık editörü ve özellik panelindeki yazı yazıldığı
+    gibi uygulanır. Yoksa Claude'un değişikliği, kullanıcı harita penceresine
+    dönüp yazmayı bitirene kadar beklerdi (review'den sonra, 2026-12-10).
+    Açık bir düzenleme yoksa harita penceresi klavyeyi bırakmaz, örneğin
+    arama kutusu (kullanıcı seçti, 2026-12-11).
+- Review'ün önerilerinden kullanıcının 2026-12-11'de seçtikleri:
+  - "Start Claude" komutu yazmadan önce prompt'ta yarım yazılmış satırı
+    siler (⌃E ⌃U). Yoksa o satır komutun önünde çalışırdı.
+  - Yerel sunucu açılırken hata verirse bir sonraki terminal paneli
+    yeniden dener. Testi yok (kullanıcının kararı, 2026-12-11). Dinleyici
+    hata vermeden arada kalırsa denenmez (`docs/plan.md`, "Üçüncü ve son
+    tur").
+  - Sunucunun portu beklenirken harita penceresi kapanırsa shell hiç
+    başlatılmaz. Testi yok (kullanıcının kararı, 2026-12-11).
+  - Araç çubuğundaki Terminal butonu Claude çalışırken dolu ikonla çizilir.
+  - Değişiklik vurgusu: Claude'un eklediği, değiştirdiği ve başka bir
+    node'un altına bağladığı node'lar 3 saniye turuncu bir halkayla
+    işaretlenir. Sadece sırası değişen kardeş node'lar işaretlenmez. Bir
+    katlamanın gizlediği node işaretlenmez. Ekran, işaretlenen node'ların id
+    sırasıyla ilki görünmüyorsa oraya kayar.
+  - Claude çalışırken harita kaydedilirse istek iki undo adımına bölünür.
+    Yoksa kaydedilmiş harita değişmiş ama "edited" değil görünürdü.
+  - Session eşlemesi SessionStart'ta ve her kayıtta yazılır. Finder'da
+    taşınan harita eşlemesini kaybeder, yeni bir konuşma başlar.
+  - Settings'teki Claude komutu boşsa komut `claude`.
 
 ### Harita kuralları
 
@@ -635,6 +700,24 @@ henüz başlamıyor. Ötekiler henüz yazılmadı (`docs/plan.md`, "Üçüncü t
   kontrol aracı yok.
 - Analizde Mindy'nin kendisi için ürün fikirleri de var ("Taslaktan
   alınmayanlar"). Bunlar karar değil.
+- T26'da kullanıcıya sorulmadan seçilenler (2026-12-10):
+  - Çekirdek, `MapGuide.md`'de "## Process"ten önceki her şeydir: giriş,
+    terimler ve Core. Gerisini `read_guide` harita aracı verir. Harita
+    türü verilirse sadece o türün bölümünü, verilmezse bütün türleri.
+    Süreç, kurallar ve kontrol listesi her zaman gelir.
+  - Kullanıcının kuralları çekirdeğin arkasına "The user's rules
+    (MapRules.md)" başlığıyla eklenir. Dosya boşsa ya da yoksa başlık da
+    eklenmez.
+  - `MapRules.md` Claude her başlatıldığında yeniden okunur. Devam eden bir
+    konuşma başladığı kuralları tutar: Claude Code sistem prompt'unu ilk
+    istekte kaydedip `--resume`'da aynen kullanıyor (`claude --help`,
+    `--system-prompt-snapshot`). Değişen kurallar haritanın bir sonraki
+    yeni konuşmasında, ya da konuşma compact edilince geçerli olur.
+  - Gerçek Claude testi `MindyCore`'da, `claude -p` ile koşar. Harcamanın
+    üst sınırı 10 dolar (`--max-budget-usd`). Test her model çağrısının
+    harcamasını bir dosyaya yazar (kullanıcı istedi, 2026-12-11). Sınır
+    sadece testte var: `--max-budget-usd` sadece `-p` ile çalışıyor
+    (`claude --help`), terminal panelindeki Claude'a konamıyor.
 
 ### Link yazısı
 

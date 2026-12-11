@@ -19,18 +19,29 @@ extension XCUIApplication {
     /// The terminal panel's placement is kept under `terminalPlacement`, a defaults key of
     /// the tests' own. A test that moves the panel names a key of its own and chooses the
     /// placement it starts from, so no other test finds the panel moved. The panel runs
-    /// `terminalScript` with `/bin/sh`, or the user's shell when there is none.
+    /// `terminalScript` with `/bin/sh`, or `terminalShell`, or the user's shell when there
+    /// is neither. The user's shell reads the user's startup files.
+    ///
+    /// The shell starts `claudeCommand` in place of Claude Code. The maps' conversations
+    /// are kept in `sessions`; without it every launch gets a file of its own. `mapRules`
+    /// stands in for the user's map rules; without it Claude gets none.
     @MainActor
     func launch(
         library: URL, opening files: [URL] = [], toolbar: String = "MindyUITests", savingToolbar: Bool = false, dark: Bool = false,
-        shortcuts: URL? = nil, terminalPlacement: String = "MindyUITestsTerminalPlacement", terminalScript: URL? = nil
+        shortcuts: URL? = nil, terminalPlacement: String = "MindyUITestsTerminalPlacement", terminalScript: URL? = nil,
+        terminalShell: String? = nil, claudeCommand: String? = nil, sessions: URL? = nil, mapRules: URL? = nil
     ) {
         let shortcuts = shortcuts ?? FileManager.default.temporaryDirectory.appending(path: "shortcuts-\(UUID().uuidString).json")
+        let sessions = sessions ?? FileManager.default.temporaryDirectory.appending(path: "sessions-\(UUID().uuidString).json")
+        let mapRules = mapRules ?? FileManager.default.temporaryDirectory.appending(path: "rules-\(UUID().uuidString).md")
         launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", library.path, "-MindyToolbar", toolbar,
                            "-AppleShowScrollBars", "Always", "-MindyAppearance", dark ? "Dark" : "Light",
-                           "-MindyShortcuts", shortcuts.path, "-MindyTerminalPlacementKey", terminalPlacement]
+                           "-MindyShortcuts", shortcuts.path, "-MindyTerminalPlacementKey", terminalPlacement,
+                           "-MindySessions", sessions.path, "-MindyMapRules", mapRules.path]
             + (savingToolbar ? [] : ["-MindyToolbarDoesNotSave", "YES"])
             + (terminalScript.map { ["-MindyTerminalScript", $0.path] } ?? [])
+            + (terminalShell.map { ["-MindyTerminalShell", $0] } ?? [])
+            + (claudeCommand.map { ["-ClaudeCommand", $0] } ?? [])
             + files.map(\.path)
         launch()
     }

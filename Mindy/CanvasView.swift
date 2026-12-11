@@ -26,6 +26,7 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
     private var visibleSize: CGSize?
     private var editor: Editor?
     private var drag: Drag?
+    private var highlightEnd: Timer?
     private var marquee: Marquee?
     /// The node a link being drawn starts from. The next click on a node ends it there.
     private var linkSource: NodeID?
@@ -306,6 +307,26 @@ final class CanvasView: NSView, NSTextViewDelegate, NSMenuItemValidation, NSTool
             magnification: scrollView.magnification,
             backingScale: window.backingScaleFactor
         )
+    }
+
+    /// Claude's changes wait while this is true.
+    var isUserEditing: Bool {
+        editor != nil || drag != nil
+    }
+
+    /// Marks the nodes for a few seconds, and scrolls the first of them to the middle
+    /// when it is not on screen. A node a fold hides is not marked.
+    func highlight(_ ids: [NodeID]) {
+        let shown = ids.filter { canvas.boxes[$0] != nil }
+        content.highlighted = Set(shown)
+        if let first = shown.first, !visibleCanvasRect.intersects(canvas.boxes[first]!) {
+            let box = canvas.boxes[first]!
+            center(on: CGPoint(x: box.midX, y: box.midY))
+        }
+        highlightEnd?.invalidate()
+        highlightEnd = Timer.scheduledTimer(withTimeInterval: 3, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.content.highlighted = [] }
+        }
     }
 
     // MARK: Navigation

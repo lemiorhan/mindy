@@ -252,9 +252,8 @@ _Kullanma_: canvas key
 
 ## Claude ile çalışmak
 
-Harita aracı ve anahtar `MindyCore`'da yazıldı, app'e henüz bağlanmadı.
-Terminal paneli app'te yazıldı, içinde henüz Claude başlamıyor. Ötekiler
-henüz yazılmadı (`docs/plan.md`, "Üçüncü tur").
+Harita aracı, anahtar, terminal paneli, istek, undo adımı, değişiklik
+vurgusu ve rehber yazıldı.
 
 **Terminal paneli**:
 Bir harita penceresinde, o haritanın shell'ini ve Claude session'ını
@@ -269,9 +268,10 @@ _Kullanma_: Claude yolu, CLI ayarı
 
 **İstek**:
 Kullanıcının terminal panelinde Claude'a yazdığı bir mesaj, ve Claude'un
-onun üzerine yaptıkları. Claude Code'un UserPromptSubmit hook'uyla başlar,
-Stop hook'uyla biter. Bir istekte Claude'un haritada yaptıkları tek bir undo
-adımıdır.
+onun üzerine yaptıkları. Claude Code'un UserPromptSubmit hook'uyla başlar.
+Stop hook'uyla biter. Claude çıkarsa, shell terminali geri alınca biter.
+Esc ile kesilen isteğin Interrupt hook'uyla bittiği ise gerçek Claude Code'la
+denenmedi. Bir istekte Claude'un haritada yaptıkları tek bir undo adımıdır.
 _Kullanma_: prompt, görev
 
 **Harita aracı**:

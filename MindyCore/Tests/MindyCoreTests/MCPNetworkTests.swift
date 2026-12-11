@@ -190,7 +190,7 @@ func recordedRequests(key: String) throws -> [WireRequest] {
 @MainActor
 @Suite("MCP server over the network", .serialized)
 final class MCPNetworkTests {
-    let server = MCPServer(version: "test")
+    let server = MCPServer(version: "test", guide: sampleGuide)
     let host = FakeHost(costsMap())
     let key: String
     let port: UInt16
@@ -232,7 +232,7 @@ final class MCPNetworkTests {
             Issue.record("no tool list")
             return
         }
-        #expect(tools.map { $0["name"]?.string } == ["read_map", "change_map"])
+        #expect(tools.map { $0["name"]?.string } == ["read_map", "change_map", "read_guide"])
         let result = try JSON(data: responses[5].body)["result"]
         #expect(result?["isError"] == false)
         #expect(result?["content"] == [["type": "text", "text": "Nodes:\n- 1 \"Costs\" (center)\n  - 2 \"Rent\" (link 3)\n\nRelationship links: none"]])
@@ -246,10 +246,10 @@ final class MCPNetworkTests {
         server.unregister(unregistered)
         let changes: JSON = ["changes": [["change": "setTitle", "node": 1, "title": "Spend"]]]
         let reaching = try recordedRequests(key: key) + [
-            call("read_map", [:], key: key), call("change_map", changes, key: key),
+            call("read_map", [:], key: key), call("change_map", changes, key: key), call("read_guide", [:], key: key),
             rpc("ping", key: key), HTTPRequest(method: "DELETE", path: "/mcp", headers: ["Authorization": "Bearer \(key)"]),
         ].map(WireRequest.init)
-        let toolNames = MCPServer.tools.arrayItems.compactMap { $0["name"]?.string }
+        let toolNames = server.tools.arrayItems.compactMap { $0["name"]?.string }
         #expect(Set(toolNames) == Set(reaching.compactMap { try? JSON(data: $0.body)["params"]?["name"]?.string }))
 
         let key = key

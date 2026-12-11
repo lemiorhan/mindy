@@ -11,6 +11,7 @@ public protocol MapHost: AnyObject {
     var isUserEditing: Bool { get }
     /// Applies all the changes, or none of them.
     func apply(_ changes: [MapChange]) throws(MapChangeRejection) -> [String: NodeID]
+    func claudeHook(_ hook: ClaudeHook)
 }
 
 /// Mindy's MCP server. Claude Code in a window's terminal panel reads and changes that
@@ -20,16 +21,19 @@ public final class MCPServer {
     public static let protocolVersion = "2025-11-25"
     static let readMap = "read_map"
     static let changeMap = "change_map"
+    static let readGuide = "read_guide"
 
     /// How long a change waits for the user to stop editing before Claude is told to try
     /// again (docs/kararlar.md, "Claude ve harita").
     public var editWaitLimit: Duration
     private let version: String
+    private let guide: MapGuide
     private var hosts: [String: WeakHost] = [:]
     var listener: NWListener?
 
-    public init(version: String, editWaitLimit: Duration = .seconds(10)) {
+    public init(version: String, guide: MapGuide, editWaitLimit: Duration = .seconds(10)) {
         self.version = version
+        self.guide = guide
         self.editWaitLimit = editWaitLimit
     }
 
@@ -67,11 +71,14 @@ public final class MCPServer {
             return refusal
         }
         let host = host(of: request)!
-        guard request.path == "/mcp" else {
+        guard request.path == "/mcp" || request.path == "/hooks" else {
             return HTTPResponse(status: 404)
         }
         guard request.method == "POST" else {
             return HTTPResponse(status: 405, headers: ["Allow": "POST"])
+        }
+        if request.path == "/hooks" {
+            return hook(request, host: host)
         }
         // A newer client asks with its own version first. An empty 400 sends Claude Code
         // back to `initialize` (docs/plan.md, "T23'ün sonucu").
@@ -91,6 +98,18 @@ public final class MCPServer {
         case .success(let result): .json(["jsonrpc": "2.0", "id": id, "result": result])
         case .failure(let error): .json(Self.error(error.code, error.message, id: id))
         }
+    }
+
+    /// Answers before Claude Code goes on, so a request's changes come after the hook that
+    /// started it. The answer has no body: what a UserPromptSubmit hook prints reaches Claude.
+    private func hook(_ request: HTTPRequest, host: MapHost) -> HTTPResponse {
+        guard let input = try? JSON(data: request.body), case .object = input else {
+            return HTTPResponse(status: 400)
+        }
+        if let hook = ClaudeHook(input: input) {
+            host.claudeHook(hook)
+        }
+        return HTTPResponse(status: 204)
     }
 
     private struct RPCError: Error {
@@ -113,7 +132,7 @@ public final class MCPServer {
         case "ping":
             return .success([:])
         case "tools/list":
-            return .success(["tools": Self.tools])
+            return .success(["tools": tools])
         case "tools/call":
             guard let name = params?["name"]?.string else {
                 return .failure(RPCError(code: -32602, message: "Invalid params"))
@@ -122,6 +141,7 @@ public final class MCPServer {
             switch name {
             case Self.readMap: return .success(Self.toolResult(read(arguments, host: host)))
             case Self.changeMap: return .success(Self.toolResult(await change(arguments, host: host)))
+            case Self.readGuide: return .success(Self.toolResult(readGuide(arguments)))
             default: return .failure(RPCError(code: -32602, message: "Unknown tool: \(name)"))
             }
         default:
@@ -169,6 +189,20 @@ public final class MCPServer {
         return .success(outline)
     }
 
+    private func readGuide(_ arguments: JSON) -> Result<String, ToolError> {
+        let members: [String: JSON]
+        switch Self.arguments(arguments, of: Self.readGuide, allowing: ["mapType"]) {
+        case .success(let value): members = value
+        case .failure(let error): return .failure(error)
+        }
+        let mapType = members["mapType"]?.string
+        guard members["mapType"] == nil || mapType != nil, let detail = guide.detail(mapType: mapType) else {
+            let names = guide.mapTypes.map { "\"\($0)\"" }.joined(separator: ", ")
+            return .failure(ToolError(message: "\"mapType\" must be one of \(names)."))
+        }
+        return .success(detail)
+    }
+
     private func change(_ arguments: JSON, host: MapHost) async -> Result<String, ToolError> {
         let changes: [MapChange]
         switch Self.arguments(arguments, of: Self.changeMap, allowing: ["changes"]) {
@@ -202,7 +236,29 @@ public final class MCPServer {
         return .success(text)
     }
 
-    static let tools: JSON = [
+    var tools: JSON {
+        .array(Self.mapTools + [
+            [
+                "name": .string(Self.readGuide),
+                "description": """
+                    Reads the guide to building a map: the process, the rules, the checklist, and the section of \
+                    one map type. Read it before you create or improve a map.
+                    """,
+                "inputSchema": [
+                    "type": "object",
+                    "properties": [
+                        "mapType": [
+                            "type": "string", "enum": .array(guide.mapTypes.map(JSON.string)),
+                            "description": "The map's type. Leave it out to read every type's section.",
+                        ],
+                    ],
+                    "additionalProperties": false,
+                ],
+            ],
+        ])
+    }
+
+    static let mapTools: [JSON] = [
         [
             "name": .string(readMap),
             "description": """

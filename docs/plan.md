@@ -2220,9 +2220,101 @@ Kabul kriterleri:
   kapatıyordu. Stop'tan sonra istek olmadan gelen değişikliğin yeni adım
   açtığı eklendi, mutant öldü. Undo ve redo da kullanıcının değişikliği
   sayılır: Claude'un sonraki değişikliği geri alınmış bir adıma girmemeli.
+
+#### T25'in planı (2026-12-10)
+
+Sembolleri 2026-12-10'da grep'lendi. Planın kodlanırken değişen yerleri
+aşağıda, "T25'in sonucu"nda.
+
+- **Hook'lar sunucuya:** `MCPServer` `POST /hooks`'u da alır, aynı anahtarla.
+  Olaylar SessionStart, UserPromptSubmit, Stop ve Interrupt. Sunucu olayı
+  `MapHost.claudeHook(_:)`'a verir (`ClaudeHook`), sonra gövdesiz 204 döner.
+- **Dosyalar ve komut:** `MindyCore`'da `ClaudeLaunch`. MCP ayarı
+  (`127.0.0.1`, anahtar), `--settings` (dört hook ve `mcp__mindy__*` izni)
+  ve komut satırı. Shell'e verilen: `-i -c '<komut satırı>; exec <shell> -l
+  -i'`, T20'deki gibi. Shell'in pid'i `exec`'te değişmez.
+- **Session'lar:** `MindyCore`'da `ClaudeSessions`: dosya yolu → SessionStart
+  hook'unun bildirdiği session id ve transcript yolu. `Library.json`'un
+  yanında `Sessions.json`.
+- **Claude başladı mı:** shell'in boşta olduğu, pty'nin ön plandaki süreç
+  grubunun shell olmasından okunur (`tcgetpgrp`).
+- **Undo:** `MindMapDocument` `MapHost` olur. Claude'un değişikliği
+  `ClaudeRequests.claudeChanges()`'e göre yeni adım ("Claude") açar ya da
+  son adıma girer. Kullanıcının her değişikliği, undo ve redo dahil,
+  `userChanged()`'i çağırır: `change(to:named:)` ve `amend(to:named:)`.
+  Claude'un yolu bunu çağırmaz.
+- **Değişiklik vurgusu:** `MindyCore`'da `changedNodes(since:)`, tuvalde
+  `CanvasLayer.highlighted`.
+- **Settings:** Claude komutu alanı, defaults'ta `ClaudeCommand`. UI testi
+  sahte komutu `-ClaudeCommand <komut>` ile verir.
+- **E2E:** sahte komut bir `sh` script'i. Mindy'nin verdiği dosyaları
+  `plutil` ile okur, hook komutlarını `sh -c` ile çalıştırır, `curl` ile
+  iki `change_map` gönderir. Harita değişir, tek ⌘Z hepsini geri alır.
 - `EVAL test=e2e: sahte komut, Mindy'nin verdiği MCP ayarıyla sunucuya bir
   değişiklik listesi gönderiyor ve iki hook'u çağırıyor; harita değişiyor,
   tek bir ⌘Z hepsini geri alıyor`
+
+#### T25'in sonucu (2026-12-10)
+
+- Kararlar `docs/kararlar.md`, "T25'te kullanıcıya sorulmadan seçilenler"de.
+  Anahtar, kararın dediği gibi environment değişkeninde değil, dosyaların
+  içinde. Gerekçesi orada.
+- **Planda değişenler:**
+  - Esc'te Stop gelmiyor (T20). Claude Code'un dökümanına göre 2.1.335'ten
+    beri Esc'te `Interrupt` hook'u çalışıyor. Bu Mac'teki sürüm 2.1.341.
+    Hook'lara Interrupt eklendi, isteği o bitiriyor. Gerçek Claude'la
+    denenmedi, çünkü bir istek göndermek gerekiyor.
+  - `--resume <id> || <komut> --session-id <id>` zinciri kullanılmadı. Normal
+    bir çıkış sıfırdan farklı kodla biterse zincir ikinci bir Claude
+    açardı. Onun yerine `--resume` sadece SessionStart'ın bildirdiği
+    transcript dosyası durunca veriliyor.
+  - Hook'lar shell'in değişkeninden değil, dosyadaki anahtarla gidiyor.
+- **Ölçülenler (2026-12-10, pty'de, istek gönderilmeden, maliyetsiz):**
+  - `-zsh -i -c` ve `-bash -i -c` (bash 3.2) komutu kendi süreç grubunda
+    ön plana koyuyor. Komut bitip `exec` olunca ön plandaki grup shell'in
+    kendisi. Elle yazılan bir komut da kendi grubunda.
+  - Etkileşimli `claude --resume <bilinmeyen id>` "No conversation found
+    with session ID: …" yazıp exit 1 ile çıkıyor.
+  - Güven sorusu her şeyden önce geliyor. Bu Mac'teki `claude` bir zsh
+    fonksiyonu ve başka bir config klasörü kullanıyor. O klasör repo'ya
+    güvenmediği için soru çıktı. Soru cevaplanmadı.
+  - Claude'un grubuna giden SIGHUP onu kapatıyor (exit 129). Burada bir de
+    "shell'e giden SIGHUP Claude'u kapatmıyor" yazıyordu. Review'den sonraki
+    ölçüm bunu tekrarlamadı ("Üçüncü turun review'ü").
+  - Claude Code 2.1.341, `ClaudeLaunch`'ın dosyalarının elle yazılmış
+    kopyasını kabul etti. MCP ayarındaki adrese anahtarla iki istek geldi.
+    SessionStart hook'u doğru anahtarla geldi, `source: startup`. Bildirdiği
+    session id verilen id'ydi. Transcript dosyası o anda yoktu.
+- **Testler:**
+  - `ClaudeHookTests`, `ClaudeLaunchTests`, `ClaudeSessionsTests`,
+    `MapChangesTests`, ve `CanvasTests`'te vurgunun testi. Beklenen JSON ve
+    argümanlar elle yazıldı. `ClaudeLaunchTests` üretilen hook komutunu
+    `/bin/sh` ile gerçek sunucuya karşı çalıştırıyor.
+  - Toplu mutation run'ı: hook yolu 8, `ClaudeLaunch` 10, `ClaudeSessions`
+    3, `changedNodes` 3, vurgu 4 mutant. Hepsi öldü. İlk koşuda iki şey
+    çıktı. `changedNodes`'un ilişki link'lerini saymasını silen mutant
+    yaşadı: testteki ilişki link'i zaten yapı link'i alan bir node'a
+    gidiyordu, test düzeltildi. Üç mutant'ın işareti bir string'in içine
+    düşmüştü, işaret satır sonuna alınıp yeniden koşuldu.
+  - `-o /dev/null`'ın silinmesini sadece komutun yazısının eşitliği
+    yakalıyor. Mindy'nin sunucusu gövde göndermediği için curl zaten bir
+    şey yazmıyor.
+  - `ClaudeTests`'teki iki UI testi 2026-12-10'da, T26'dan sonra geçti.
+    Undo adımı ve kapatırken soru çalıştırıldı. İlk koşuda düşmelerinin
+    sebebi "T26'nın sonucu"nda.
+  - App'teki parçaların (undo adımı, kapatırken soru) testi sadece bu UI
+    testleri. Şeridin ve "Start Claude"ın testi review'den sonra geldi
+    ("Üçüncü turun review'ü").
+- **Doğrulanmadı:**
+  - Vurgu ve Settings alanı app'te hiç çalıştırılmadı (`HANDOFF.md`'deki
+    elle kontroller).
+  - Çıkarken (⌘Q) Claude çalışıyorsa sorulması. Denenmedi.
+  - Kaydın completion'ının main thread'de çağrıldığı. Mindy dosyayı
+    main thread'de yazıyor.
+  - Shell startup dosyalarını 2 saniyeden uzun okursa şerit Claude
+    başlamadan bir an görünür. Bu Mac'te etkileşimli zsh 0,75 saniyede,
+    soğuk açılışta 1,55 saniyede açıldı (`/usr/bin/time`, üç koşu). O
+    durumda session'ın unutulmasını SessionStart geri alıyor.
 
 ### T26. Rehber, kurallar ve gerçek Claude testi
 
@@ -2232,8 +2324,8 @@ Kabul kriterleri:
 - Rehberin çekirdeği her session'da `--append-system-prompt` ile gider.
   Hemen ardından kullanıcının
   `~/Library/Application Support/Mindy/MapRules.md`'si gelir, çakışırsa
-  kullanıcının kuralı kazanır. Ayrıntı, rehber aracıyla harita türüne göre
-  bölüm bölüm okunur.
+  kullanıcının kuralı kazanır. Ayrıntı, `read_guide` harita aracıyla harita
+  türüne göre bölüm bölüm okunur.
 - Bir test, `docs/harita-ilkeleri.md` ile `Mindy/MapGuide.md`'nin aynı
   kural kodlarını tanımladığını, ve her referansın tanımlı bir koda
   gittiğini kontrol eder. Taban testi (floor): iki dosyada da en az bir kod
@@ -2252,6 +2344,226 @@ Kabul kriterleri:
   kod bir dosyadan silinince test kırmızı`
 - `EVAL test=uçtan uca: gerçek Claude, sabit istekle boş haritada bir merkez
   node ve yapı link'leri kuruyor, hepsi tek undo adımı`
+
+#### T26'nın sonucu (2026-12-10)
+
+- **Planda değişenler:**
+  - Kurallar komut satırına yazılmıyor, dosyayla gidiyor:
+    `--append-system-prompt-file "$MINDY_PROMPT"`. Flag `claude --help`'te
+    kendi satırında yok, sadece başka flag'lerin açıklamasında geçiyor. Bu
+    yüzden denendi: olmayan bir dosya verilince hem `-p` hem etkileşimli
+    Claude Code 2.1.341 "Append system prompt file not found" yazıp exit 1
+    ile çıktı. İstek gönderilmedi.
+  - Rehberin çekirdeği `MapGuide.md`'de "## Process"ten önceki her şey:
+    giriş, terimler ve Core. Gerisini Claude `read_guide` aracıyla okur.
+    Harita türü verirse sadece o türün bölümü gelir. Süreç, kurallar ve
+    kontrol listesi her zaman gelir (`MapGuide`).
+  - Gerçek Claude testi app'te değil, `MindyCore`'da koşuyor:
+    `RealClaudeTests`. Claude Code `-p` ile, gerçek sunucuya, gerçek hook'lara
+    ve `ClaudeRequests`'e karşı koşuyor. Ekranı istemiyor. App'teki undo
+    yığınını `ClaudeTests` kontrol ediyor, sahte bir Claude'la. Bu test
+    değişikliklerin tek isteğe düştüğünü kontrol ediyor.
+  - Test boş bir klasörde koşar, repo'nun `CLAUDE.md`'si isteğe karışmasın
+    diye. `--strict-mcp-config` kullanıcının öteki MCP sunucularını dışarıda
+    tutar. `--max-budget-usd` harcamaya üst sınır koyar: önce 1, 2026-12-11'den
+    beri 10 dolar.
+  - Test ayrıca Claude'un `read_guide`'ı çağırdığını kontrol ediyor. Çekirdeğin
+    Claude'a ulaştığının tek kanıtı bu: Core 2 Claude'a rehberi okumasını
+    söylüyor.
+- **Testler:**
+  - `MapGuideTests`: bölme ve kullanıcının kuralları, elle yazılmış küçük
+    bir rehberle. App'in rehberinin çekirdeği ve harita türleri. İki
+    dosyanın aynı kodları tanımladığı kontrat testi.
+  - `MCPServerTests`: araç listesinde `read_guide` ve türlerin listesi,
+    bir tür ya da hepsi, tanınmayan tür ve argüman.
+  - `MCPNetworkTests`: `read_guide` da anahtarsız ve `Origin`'li isteklere
+    kapalı.
+  - `ClaudeTests`: sahte Claude kendisine verilen kural dosyasını ve
+    `read_guide`'ın cevabını saklıyor. Test, dosyanın çekirdekle başlayıp
+    kullanıcının kuralıyla bittiğini, cevabın Plan bölümünü verip Decision
+    bölümünü vermediğini kontrol ediyor. Rehberin app'in bundle'ından
+    okunduğunu da bu test kontrol ediyor; `MapGuideTests` dosyayı repo'dan
+    okuyor.
+  - Toplu mutation run'ında 16 mutant'ın 16'sı öldü: bölme 6, iki dosyanın
+    kodları 4, `read_guide` 4, komut satırı 2.
+  - `RealClaudeTests` sahte bir Claude'la altı davranışla koşuldu, para
+    harcanmadan. İyi davranış geçti. Yapı link'i olmayan, iki isteğe
+    bölünen, hiç değişiklik yapmayan, rehberi okumayan ve hata veren
+    davranışların her biri testi kırmızı yaptı.
+- **Bulunanlar:**
+  - `ClaudeTests` ilk koşuda düştü. Panel kullanıcının shell'ini açıyor,
+    shell de `.zshrc`'yi okuyor. Bu Mac'te `.zshrc` PATH'e Dropbox'taki bir
+    klasörü koyuyor. Shell onu açarken macOS Mindy adına izin sordu. TCC
+    log'unda "Prompting for access to indirect object Dropbox by Mindy"
+    satırı vardı. UI testleri artık panele `/bin/sh` veriyor
+    (`-MindyTerminalShell`).
+  - Kullanıcı da aynı soruyu görecek: shell'i korunan bir klasöre
+    dokunursa macOS ilk seferde Mindy için izin sorar. Her terminal app'i
+    için de böyle.
+  - Takılan shell'de app'in açık dosyaları da vardı (Metal kütüphaneleri,
+    `lsof`). SwiftTerm'in açtığı shell app'in dosya tanıtıcılarını
+    devralıyor. Bir zararı görülmedi, düzeltilmedi.
+  - `ClaudeTests`'te Edit menüsü Escape'le kapatılınca hemen ardından gelen
+    ⌘Z haritayı geri almadı. Menüdeki "Undo Claude"a tıklamak aldı. Test
+    artık menüye tıklıyor, redo'yu klavyeyle yapıyor. ⌘Z'nin neden
+    gitmediği doğrulanmadı. `TerminalTests`'te terminaldeki ⌘Z haritayı
+    geri alıyor.
+- **Bütün UI suite'i** (2026-12-10, T26'dan sonra): 82 testin 81'i geçti.
+  Düşen test suite'in ilki, `CanvasTests`'te tıklama testiydi. Node'un
+  üstünde `com.apple.UserNotificationCenter`'dan bir pencere vardı. Bu,
+  önceki `ClaudeTests` koşusundan kalan Dropbox izni sorusuydu. Test tek
+  başına koşunca geçti. T21'in o güne kadar koşulmamış iki link yazısı testi
+  bu koşuda geçti.
+- Gerçek Claude testinin ilk koşusu "Üçüncü turun review'ü"nde.
+
+## Üçüncü turun review'ü (2026-12-10)
+
+İlk turda reviewer T24–T26'ya birlikte baktı: 7 BLOCKER, 7 NOTE.
+
+- **Düzeltilenler:**
+  1. Hook'un bildirdiği session id, `--resume`'la shell'in komut satırına
+     tırnaksız giriyordu. Artık sadece UUID olan bir id kabul ediliyor: hook'ta
+     ve `ClaudeLaunch.session(continuing:)`'te.
+  2. Anahtar hook komutunun argümanındaydı. Mac'in başka bir kullanıcısı onu
+     `ps` ile okuyabiliyordu. Hook artık header'ları bir dosyadan okuyor
+     (`MINDY_HOOK_HEADERS`). Claude Code 2.1.341 ile istek göndermeden
+     denendi: SessionStart hook'u dosyadaki anahtarla geldi.
+  3. Terminal ayrı penceredeyken harita penceresinde açık kalan bir başlık
+     editörü ya da özellik panelinde yarım kalan bir yazı, Claude'un
+     değişikliklerini süresiz bekletiyordu. Terminalin penceresi öne gelince
+     ikisi de yazıldığı gibi uygulanıyor. İki UI testi var: başlık ve web
+     adresi.
+  4. Undo adımının app'teki bağlantısını test eden bir UI testi yoktu. Yeni
+     test gerçek bir hata buldu. AppKit, bir olayın dışında açılan undo
+     grubunu ancak bir sonraki olayda kapatıyor. Bu yüzden Claude'un bir
+     istekteki değişikliği, sonraki isteğin değişikliğiyle aynı adıma
+     giriyordu. Claude'un adımı artık açıldığı anda kapanıyor
+     (`MindMapDocument`, `stepNow`).
+  5. Stop'ta isteğin bitmesi, Claude'un çıkması, şerit ve "Start Claude"
+     için UI testleri yazıldı. `canClose`'un comment'i artık çıkışı anmıyor,
+     çünkü çıkışta denenmedi.
+  6. Şeridi ve shell'i izleyen timer'ı yeni UI testi çalıştırıyor. Vurgu ve
+     Settings alanı app'te doğrulanmadı. Settings alanının UI testi
+     yazılmadı. Test komutu launch argümanıyla veriyor, ve argüman
+     kullanıcının ayarından önce okunuyor. Alan da kullanıcının gerçek
+     ayarına yazıyor. Terminal panelinin yerindeki gibi, key'in adını
+     testin vermesi bunu çözerdi.
+  7. `docs/kararlar.md`'deki bayat satırlar ve `CLAUDE.md`'deki "iki dosya".
+- **Mutation:**
+  - `MindyCore`: 8 mutant'ın 8'i öldü. UUID kontrolleri 2, Claude'a giden
+    dosyalar ve hook komutu 6.
+  - UI: 11 mutant'ın 10'u öldü. Harita penceresinin klavyeyi bırakmasını
+    silen mutant'ı web adresi testi yakaladı. Başlık testi yakalamadı,
+    çünkü başlık editörünü tuval kendisi kapatıyor.
+  - Yaşayan mutant, terminal kapanırken ön
+    plandaki işe giden ayrı SIGHUP'ı siliyordu. Testteki sahte Claude bu
+    SIGHUP olmadan da kapandı, hem `/bin/sh`'la hem zsh'le. T25 gerçek
+    Claude'un shell kapanınca açık kaldığını yazıyordu. Pty'de, istek
+    göndermeden yeniden ölçüldü (2026-12-10): shell'e giden SIGHUP gerçek
+    Claude'u da kapattı. Bu, güvenilen klasörde de, güven sorusunda bekleyen
+    Claude'da da böyleydi. zsh'te `setopt NO_HUP` açıkken sahte Claude yine
+    kapandı. Buradan, shell bitince ön plandaki işe SIGHUP'ı macOS'un
+    gönderdiği anlaşılıyor.
+    Ayrı SIGHUP silindi.
+- **Doğrulanmadı:** ilk turdan sonra bu liste toolbar ikonunu, node
+  sürüklerken beklemeyi, adsız haritanın session'ını ve anahtarın
+  silinmesini sayıyordu. Güncel hali aşağıda, "Kullanıcının kararları".
+- `stepNow`'da bir undo grubu zaten açıksa adımı eskisi gibi açan bir dal
+  vardı. İkinci tur ona ulaşan bir yol bulamadı, dal silindi. Bir grup açıkken
+  Claude'un değişikliği gelirse değişiklik o grubun içine girer. Bunun olduğu
+  bir yol bilinmiyor.
+
+- **İkinci tur** (sadece düzeltmeler ve ilk turun kapanışı): 6 BLOCKER, 3
+  NOTE. İlk turun 1, 2 ve 3. bulgusu kapandı, 4'ü ana yolda kapandı, 5 ve
+  6'sı kısmen kapandı. Yeni bulunanlar:
+  - `docs/kararlar.md` silinen SIGHUP'ı hâlâ anlatıyordu. Düzeltildi.
+  - Session id'nin UUID kontrolünü ve anahtarın komutlarda olmadığını
+    sadece birim testleri koruyordu. `ClaudeTests`'e dışarıdan bakan iki
+    kontrol eklendi. Mindy'nin Claude'a verdiği ayar dosyası anahtarı
+    içermiyor. Hook'tan ya da `Sessions.json`'dan gelen bozuk bir id komut
+    satırına ulaşmıyor. `ClaudeLaunch.session(continuing:)`'daki kontrolü
+    silen mutant'la bozuk id'deki `touch` komutu gerçekten çalıştı.
+  - `stepNow`'un testsiz dalı silindi (yukarıda).
+  - Mutation: anahtarı hook komutuna geri koyan, hook'taki ve
+    `ClaudeLaunch.session(continuing:)`'daki UUID kontrolünü silen 3
+    mutant'ın 3'ü öldü.
+- **Bilinen sınır:** Şerit ve "Claude çıktı" bilgisi, saniyede bir bakan
+  timer'dan geliyor. Bir saniyeden kısa sürede başlayıp istek açıp çıkan bir
+  Claude'u timer görmüyor, istek açık kalıyor. Şerit testi bunu ilk
+  koşularında yakaladı. Test artık ikinci Claude'a istek açtırmıyor. Gerçek
+  Claude'un bu kadar kısa yaşaması beklenmiyor.
+- **Kullanıcının kararları (2026-12-11):** İkinci turun "testi yok"
+  bulguları ilk turdakiyle aynı türdü. Yeni tur açılmadı, kullanıcı seçti:
+  - İki davranışa UI testi yazıldı. Kullanıcı başlık yazarken Claude'un
+    değişikliği bekliyor, yazma bitince geliyor. Kapanan pencerenin
+    anahtarı 401 alıyor. Bekleme kapatılınca ilk test kırmızı oldu. Anahtar
+    için iki mekanizma var: sunucu pencereyi zayıf referansla tutuyor, ve
+    pencere kapanınca kayıt siliniyor. Birini silen mutant'ta test yeşil
+    kaldı, ikisini birden silince 200 aldı ve kırmızı oldu.
+  - Review'ün dört kod önerisi uygulandı. "Start Claude" yarım satırı
+    siliyor: şerit testi önce "echo half" yazıyor, silme kaldırılınca test
+    kırmızı oluyor. Terminal penceresi klavyeyi sadece açık bir
+    düzenlemeden alıyor: yeni testte arama kutusu klavyeyi tutuyor, mutant
+    kırmızı. Sunucu açılamazsa yeniden deneniyor, ve port beklenirken
+    kapanan pencere shell başlatmıyor. Bu ikisinin testi yok: testte
+    sunucunun açılamamasını ya da portun gecikmesini sağlamanın yolu yok.
+  - Dört döküman düzeltmesi: GLOSSARY'de "İstek", `CLAUDE.md`'de
+    `-MindyMapRules`, `SECURITY.md`'deki liste, `RealClaudeTests`'in
+    comment'i.
+  - Hâlâ doğrulanmadı: toolbar ikonu, node sürüklerken bekleme, adsız
+    haritanın kaydedilince session'ı yazması, vurgu, Settings alanı,
+    Claude çalışırken ⌘Q'da sorulması.
+  - Bütün UI suite'i: 91 testin 88'i geçti. Düşen üç test (yeni arama
+    testi ve iki `ContentTests` testi) arka arkaya koştu. Birincisinin
+    sırasında başka bir app'in ekranı kaplayan penceresi öne geldi, XCUITest
+    onu "interrupting element" diye yazdı. Üçü de tek başına koşunca geçti.
+- **Gerçek Claude testi** (2026-12-11, kullanıcının hesabıyla): düştü,
+  1,03 dolar harcadı. Claude rehberi `read_guide` ile harita türünü vererek
+  okudu, haritayı okudu ve rehbere uygun bir ilk `change_map` hazırladı:
+  merkez node, notta odak sorusu ve okuyucu, altında node'lar. Ama
+  kullanıcının Claude Code ayarlarında advisor açık. Claude değişikliği
+  göndermeden önce advisor'a danıştı, bütçe o turda 1 doları geçti ve
+  Claude Code `change_map`'i çalıştırmadan durdu. Haritada hiçbir şey
+  yok. Sebep transcript'ten okundu. Test artık `--no-session-persistence`
+  veriyor, kullanıcının Claude Code klasörüne transcript bırakmasın diye.
+  Transcript'teki çağrılar fiyatlanınca: Claude'un dört çağrısı 0,512499,
+  advisor'ın tek çağrısı 0,516416 dolar tuttu. İkisi de Claude Code'un
+  model başına verdiği tutarla aynı.
+- **Kullanıcının kararı (2026-12-11):** Testin üst sınırı 10 dolar. Test her
+  model çağrısının token'larını ve dolarını `.build/real-claude/<zaman>/costs.tsv`'ye
+  yazıyor. Dolar, `claude-api` skill'inin fiyat tablosundan hesaplanıyor.
+  Tablo dosyanın sonunda Claude Code'un kendi tutarıyla yan yana duruyor.
+  `ClaudeCostLogTests` ilk koşunun token'larıyla bu toplamın Claude Code'un
+  tutarına eşit olduğunu kontrol ediyor. Toplu mutation run'ında 7 mutant'ın
+  7'si öldü. Test 10 dolarla henüz koşulmadı. Kullanıcı şimdilik
+  koşmamayı seçti.
+  - Doğrulanmadı: `ClaudeCostLogTests`'in örneği Claude Code'un konuşma
+    kaydından kuruldu. Testin okuduğu `stream-json` çıktısında her çağrının
+    `usage.iterations`'ı ve sonuçtaki `modelUsage.<model>.costUSD` henüz
+    görülmedi. Görülmezse gerçek test kırmızı olur: model çağrısı yoksa ya
+    da log'da doları bilinmeyen bir satır varsa.
+  - Log kodu ve testleri son review turunun dışında kaldı, review'den
+    geçmedi.
+- **Üçüncü ve son tur** (2026-12-11, ikinci turun kapanışı ve yeni kod): 3
+  BLOCKER, 5 NOTE. İkinci turun 1, 2, 3 ve 6. bulgusu kapandı. 4'te
+  kullanıcının seçtiği iki test de kapandı. Üç BLOCKER'ın üçü de aynı
+  türden: app'te testi olmayan davranış. Bu tür üç turdur geldiği için yeni
+  tur açılmadı, kullanıcı karar verdi:
+  - Sunucu açılamazsa sonraki panelin yeniden denemesi (`Claude.port()`), ve
+    port beklenirken pencere kapanırsa shell'in başlamaması
+    (`TerminalPanel.hasEnded`): doğrulanmadı. Reviewer'ın önerisi:
+    yeniden deneme `MindyCore`'a taşınırsa birim testi yazılabilir.
+  - Yukarıdaki "Hâlâ doğrulanmadı" listesinin altısı da kullanıcının
+    kararıyla doğrulanmadı: toolbar ikonu, node sürüklerken bekleme, adsız
+    haritanın session'ı, vurgu, Settings alanı ve ⌘Q'da sorulması.
+  - NOTE'lardan üç döküman düzeltmesi yapıldı: ölçülmeyen SIGHUP cümlesi
+    (`docs/kararlar.md`), Interrupt hook'u (GLOSSARY) ve kontrolün adı
+    (yukarıda).
+  - Kullanıcının yapılmamasını seçtiği NOTE: Yerel sunucunun dinleyicisi ne
+    açılıp ne de hata verip arada kalırsa `Claude.port()` hiç dönmüyor.
+    Terminal paneli o zaman ne Claude'u ne de düz shell'i başlatır.
+    Dinleyicinin loopback'te böyle kalabildiği doğrulanmadı. Hata veren
+    dinleyici `cancel()` edilmeden yenisiyle değiştiriliyor.
 
 ## Plan sonu review (2026-12-06)
 

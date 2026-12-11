@@ -73,6 +73,22 @@ please report them. What changed in each version is in [CHANGELOG.md](CHANGELOG.
 - PNG or PDF, of the whole map or only the selection. Text in a PDF stays selectable and
   searchable.
 
+### Claude
+
+- View > Show Terminal opens a terminal panel beside the map, below it, or in a window of
+  its own. Its shell starts in the map's folder.
+- If [Claude Code](https://code.claude.com/docs/en/setup) is installed, the panel starts it
+  with tools to read and change this map. Ask it to build, extend or tidy the map in your
+  own words. Everything Claude changes in one request is one step in Edit > Undo, and the
+  nodes it changed light up for a moment.
+- Claude follows Mindy's guide to building a map: it asks the map's focus question,
+  reader and type before it builds one, and keeps to the request when it improves one.
+  Write your own rules in `~/Library/Application Support/Mindy/MapRules.md`; they win
+  where they disagree with the guide. A map continues its conversation the next time it
+  is opened, and a conversation keeps the rules it started with until Claude compacts it.
+- Claude Code is optional. Without it the panel is an ordinary terminal. Settings (⌘,)
+  sets the command that starts it.
+
 ## Install
 
 ### Homebrew
@@ -143,7 +159,7 @@ after cloning and whenever `project.yml` changes.
 
 | Folder | What is in it |
 |---|---|
-| `MindyCore/` | The model, its rules, the file format, the XMind readers, layout, and the canvas's Core Animation layers. No AppKit. |
+| `MindyCore/` | The model, its rules, the file format, the XMind readers, layout, the canvas's Core Animation layers, and the server Claude Code reaches the map through. No AppKit. |
 | `Mindy/` | The app. |
 | `MindyUITests/` | End-to-end tests with XCUITest. |
 | `tools/` | Python scripts that anonymize XMind files for test fixtures, and the release script. |

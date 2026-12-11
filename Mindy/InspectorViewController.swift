@@ -372,6 +372,12 @@ final class InspectorViewController: NSViewController, NSTextViewDelegate {
         }
     }
 
+    /// True while the note, the web address or the link text is being typed, and not yet
+    /// applied.
+    var isTyping: Bool {
+        webAddress.currentEditor() != nil || linkText.currentEditor() != nil || note.window?.firstResponder === note
+    }
+
     /// The note, the web address and the link text are applied when they lose the
     /// keyboard, which saving does not wait for.
     func commitTyping() {

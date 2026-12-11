@@ -15,6 +15,23 @@ final class MindMapDocument: NSDocument {
     private weak var inspector: InspectorViewController?
     private var toolbar: WindowToolbar?
     private var terminal: TerminalPanel?
+    private var requests = ClaudeRequests()
+    private var claudeMeasurer = NodeMeasurer()
+    /// The conversation Claude Code last reported for this map, which the next start
+    /// continues.
+    private(set) var claudeSession: ClaudeSession?
+
+    private var registeredKey: String?
+
+    /// The key that reaches this map through the server, and no other map.
+    var claudeKey: String {
+        if let registeredKey {
+            return registeredKey
+        }
+        let key = Claude.server.register(self)
+        registeredKey = key
+        return key
+    }
 
     /// Every undo step keeps a whole copy of the map (`docs/plan.md`, T8).
     override init() {
@@ -22,8 +39,14 @@ final class MindMapDocument: NSDocument {
         undoManager?.levelsOfUndo = 100
     }
 
-    /// One undo step. Undo puts back the whole map as it was before the change.
+    /// One undo step. Undo puts back the whole map as it was before the change. Undo and
+    /// redo come back here, so they too end the step Claude's changes go into.
     func change(to newMap: MindMap, named name: String) {
+        requests.userChanged()
+        step(to: newMap, named: name)
+    }
+
+    private func step(to newMap: MindMap, named name: String) {
         let previous = map
         undoManager?.registerUndo(withTarget: self) { document in
             document.change(to: previous, named: name)
@@ -32,11 +55,23 @@ final class MindMapDocument: NSDocument {
         show(newMap)
     }
 
+    /// A step whose undo group closes at once. A change of Claude's comes outside an event,
+    /// and AppKit closes the group it opens by itself only at the next event, so the next
+    /// request would join it, and the map would not count as edited until then.
+    private func stepNow(to newMap: MindMap, named name: String) {
+        undoManager?.groupsByEvent = false
+        undoManager?.beginUndoGrouping()
+        step(to: newMap, named: name)
+        undoManager?.endUndoGrouping()
+        undoManager?.groupsByEvent = true
+    }
+
     /// Changes the map inside the last undo step, so a title typed key by key is undone at
     /// once. After a save the change starts a step of its own, so that undoing it goes back
     /// to what was saved.
     func amend(to newMap: MindMap, named name: String) {
-        guard isDocumentEdited else { return change(to: newMap, named: name) }
+        requests.userChanged()
+        guard isDocumentEdited else { return step(to: newMap, named: name) }
         show(newMap)
     }
 
@@ -175,9 +210,46 @@ final class MindMapDocument: NSDocument {
         terminal?.place(TerminalPlacement(rawValue: sender.representedObject as! String)!)
     }
 
+    /// The terminal in its own window takes the keyboard without changing the map
+    /// window's first responder, so an editor left open there would keep Claude waiting.
+    /// A field that does not, such as the search, keeps the keyboard.
+    func endEditing() {
+        guard isUserEditing else { return }
+        canvasView?.endEditing()
+        canvasView?.window?.makeFirstResponder(canvasView)
+    }
+
     override func close() {
         terminal?.end()
+        if let registeredKey {
+            Claude.server.unregister(registeredKey)
+        }
         super.close()
+    }
+
+    /// Closing the map's window while Claude works asks first. Claude stops with the
+    /// window (docs/kararlar.md, "Terminal paneli").
+    override func canClose(
+        withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?
+    ) {
+        guard requests.isClaudeWorking, let window = windowControllers.first(where: \.shouldCloseDocument)?.window else {
+            return super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+        }
+        let alert = NSAlert()
+        alert.messageText = "Claude is still working on \u{201C}\(displayName ?? "this map")\u{201D}."
+        alert.informativeText = "Closing the map stops Claude."
+        alert.addButton(withTitle: "Close")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertFirstButtonReturn {
+                super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+            } else if let shouldCloseSelector {
+                let object = delegate as! NSObject
+                typealias ShouldClose = @convention(c) (NSObject, Selector, NSDocument, Bool, UnsafeMutableRawPointer?) -> Void
+                unsafeBitCast(object.method(for: shouldCloseSelector), to: ShouldClose.self)(
+                    object, shouldCloseSelector, self, false, contextInfo)
+            }
+        }
     }
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
@@ -288,7 +360,13 @@ final class MindMapDocument: NSDocument {
         completionHandler: @escaping ((any Error)?) -> Void
     ) {
         inspector?.commitTyping()
-        super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+        // A map saved under a new path continues the same conversation there.
+        super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
+            if error == nil, saveOperation != .autosaveElsewhereOperation, let session = self?.claudeSession {
+                Claude.remember(session, of: url)
+            }
+            completionHandler(error)
+        }
     }
 
     override func prepareSavePanel(_ savePanel: NSSavePanel) -> Bool {
@@ -296,6 +374,51 @@ final class MindMapDocument: NSDocument {
             savePanel.directoryURL = importedFrom.deletingLastPathComponent()
         }
         return super.prepareSavePanel(savePanel)
+    }
+}
+
+/// Claude Code reads and changes the map through the server (ADR 0004). What Claude changes
+/// in one request is one undo step, "Undo Claude" (docs/kararlar.md, "Claude ve harita").
+extension MindMapDocument: MapHost {
+    var selection: Set<NodeID> { canvasView?.inspected.nodes ?? [] }
+    var linkSelection: Set<LinkID> { canvasView?.inspected.links ?? [] }
+    var isUserEditing: Bool { (canvasView?.isUserEditing ?? false) || (inspector?.isTyping ?? false) }
+
+    /// After a save the change starts a step of its own, as the user's do in `amend`.
+    func apply(_ changes: [MapChange]) throws(MapChangeRejection) -> [String: NodeID] {
+        var newMap = map
+        let labels = try newMap.apply(changes, measurer: &claudeMeasurer)
+        guard newMap != map else { return labels }
+        let changed = newMap.changedNodes(since: map)
+        if requests.claudeChanges() || !isDocumentEdited {
+            stepNow(to: newMap, named: "Claude")
+        } else {
+            show(newMap)
+        }
+        canvasView?.highlight(changed)
+        return labels
+    }
+
+    func claudeHook(_ hook: ClaudeHook) {
+        switch hook {
+        case .sessionStarted(let session):
+            claudeSession = session
+            if let fileURL {
+                Claude.remember(session, of: fileURL)
+            }
+            terminal?.claudeStarted()
+        case .requestStarted:
+            requests.requestStarted()
+        case .requestEnded:
+            requests.requestEnded()
+        }
+        toolbar?.showClaudeWorking(requests.isClaudeWorking)
+    }
+
+    /// The shell has the terminal again, so Claude is not working, whatever the hooks said.
+    func claudeQuit() {
+        requests.requestEnded()
+        toolbar?.showClaudeWorking(false)
     }
 }
 

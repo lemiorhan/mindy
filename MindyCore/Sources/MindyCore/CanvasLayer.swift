@@ -7,6 +7,7 @@ import QuartzCore
 /// already drawn. Expects a host whose y grows downward, like a flipped NSView's layer.
 public final class CanvasLayer: CALayer {
     private static let selectionColor = CGColor(red: 0.04, green: 0.52, blue: 1, alpha: 1)
+    private static let highlightColor = CGColor(red: 1, green: 0.62, blue: 0.04, alpha: 1)
     private static let centerTitleColor = RGBAColor(red: 0.42, green: 0.45, blue: 0.5)
     private static let linkTextColor = RGBAColor(red: 0.25, green: 0.27, blue: 0.3)
 
@@ -19,6 +20,7 @@ public final class CanvasLayer: CALayer {
     private(set) var relationshipLayers: [LinkID: (line: CAShapeLayer, arrowhead: CAShapeLayer)] = [:]
     /// One layer for each way structural links are drawn, under the nodes.
     private(set) var structuralLinkLayers: [CAShapeLayer] = []
+    let highlightLayer = CAShapeLayer()
     let selectionLayer = CAShapeLayer()
     let guideLayer = CAShapeLayer()
     let selectionRectangleLayer = CAShapeLayer()
@@ -27,6 +29,9 @@ public final class CanvasLayer: CALayer {
 
     public convenience init(canvas: Canvas) {
         self.init()
+        highlightLayer.fillColor = nil
+        highlightLayer.strokeColor = Self.highlightColor
+        highlightLayer.lineWidth = 3
         selectionLayer.fillColor = nil
         selectionLayer.strokeColor = Self.selectionColor
         selectionLayer.lineWidth = 2
@@ -120,11 +125,13 @@ public final class CanvasLayer: CALayer {
         stack += canvas.map.links.compactMap { relationshipLayers[$0.id] }.flatMap { [$0.line, $0.arrowhead] }
         stack += canvas.map.links.compactMap { linkTextLayers[$0.id] }
         stack += canvas.order.compactMap { centerTitleLayers[$0] }
+        stack.append(highlightLayer)
         stack.append(selectionLayer)
         stack.append(guideLayer)
         stack.append(selectionRectangleLayer)
         sublayers = stack
         drawSelection()
+        drawHighlight()
         CATransaction.commit()
         if let textScale {
             updateTextScale(visible: textScale.visible, magnification: textScale.magnification, backingScale: textScale.backingScale)
@@ -219,6 +226,11 @@ public final class CanvasLayer: CALayer {
         didSet { drawSelection() }
     }
 
+    /// Nodes Claude just added or changed, outlined outside the selection's outline.
+    public var highlighted: Set<NodeID> = [] {
+        didSet { drawHighlight() }
+    }
+
     /// A line over everything: a link being drawn.
     public var guide: (start: CGPoint, end: CGPoint)? {
         didSet {
@@ -254,6 +266,15 @@ public final class CanvasLayer: CALayer {
         guard let layer = nodeLayers[id] else { return nil }
         let style = layer.look.textStyle
         return (NodeMeasurer.textFrame(layer.face, style: style, in: layer.frame), style.font, layer.look.text, style.alignment)
+    }
+
+    private func drawHighlight() {
+        let path = CGMutablePath()
+        for id in highlighted {
+            guard let box = boxes[id] else { continue }
+            path.addPath(CGPath(roundedRect: box.insetBy(dx: -6, dy: -6), cornerWidth: 10, cornerHeight: 10, transform: nil))
+        }
+        highlightLayer.path = path
     }
 
     private func drawSelection() {

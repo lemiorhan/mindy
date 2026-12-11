@@ -78,6 +78,14 @@ final class WindowToolbar: NSObject, NSToolbarDelegate {
         }
     }
 
+    /// The terminal button shows that Claude is working, even with the panel hidden.
+    func showClaudeWorking(_ isWorking: Bool) {
+        guard let item = toolbar.items.first(where: { $0.itemIdentifier == .terminal }) else { return }
+        item.image = NSImage(
+            systemSymbolName: isWorking ? "terminal.fill" : "terminal", accessibilityDescription: isWorking ? "Claude is working" : "Terminal")
+        item.toolTip = isWorking ? "Claude is working. Show or hide the terminal" : "Show or hide the terminal"
+    }
+
     private func button(
         _ identifier: NSToolbarItem.Identifier, _ label: String, symbol: String, toolTip: String, action: Selector, target: AnyObject?
     ) -> NSToolbarItem {

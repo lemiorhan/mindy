@@ -5,9 +5,8 @@ iyileştirirken uyacağı kuralların gerekçesi. Kuralların kendisi, Claude'a 
 İngilizce rehberde (`Mindy/MapGuide.md`) aynı kodlarla duruyor. Bir kural iki
 dosyada aynı kodu taşıyor. Rehberdeki her kuralın gerekçesi burada.
 
-Terminal paneli ve Claude'un harita araçları yazıldı. Ama Claude henüz
-terminal panelinde başlamıyor ve bu kuralları almıyor (`docs/plan.md`,
-"Üçüncü tur", T25 ve T26). Bu döküman onların kurallarını önceden yazıyor.
+Claude bu kuralları terminal panelinde alıyor: çekirdeği her session'da,
+ayrıntıyı `read_guide` harita aracıyla (`docs/plan.md`, T26).
 
 Terimler `GLOSSARY.md`'deki anlamlarıyla kullanılıyor. Dökümanın dayandığı iki
 terim odak sorusu (R1) ve **kesim**: bir node'un altındakileri birbirinden ayırmak
