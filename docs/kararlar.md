@@ -619,9 +619,11 @@ almaya başladı (T26), terminal panelinin ve Claude'un UI testleri de geçti
     Kullanıcının sürükleyerek verdiği boyut hatırlanmaz.
   - Bölme çizgisi sürüklenince panel sağda 240 puntodan dar, altta 120
     puntodan alçak olmaz. Ayrı penceresinin en küçük boyu da bu.
-  - Pencere büyüyüp küçülünce panel boyunu korur, aradaki farkı tuval alır.
-    Panel açılınca pencere büyümez, panelin yerini tuval verir (kullanıcı
-    seçti, 2026-12-12).
+  - Pencere büyüyüp küçülünce panel boyunu korur, aradaki farkı tuval alır
+    (kullanıcı seçti, 2026-12-12).
+  - Panel açılınca pencere büyümez, panelin yerini tuval verir. Önce sağdaki
+    panel pencereyi yaklaşık 245 punto büyütüyor ve 420 yerine o kadar
+    açılıyordu. Önce sorulmadan seçildi, kullanıcı onayladı (2026-12-12).
   - Şeritte mesaj ve "Start Claude" bir satırda, "Install Claude Code…" ve
     "Settings…" altındaki satırda durur. Tek satırda panelin ilk genişliği
     mesaja yer bırakmıyordu (2026-12-12).
