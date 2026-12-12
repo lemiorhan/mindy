@@ -25,19 +25,27 @@ extension XCUIApplication {
     /// The shell starts `claudeCommand` in place of Claude Code. The maps' conversations
     /// are kept in `sessions`; without it every launch gets a file of its own. `mapRules`
     /// stands in for the user's map rules; without it Claude gets none.
+    ///
+    /// An unsaved map's terminal starts in a folder of the launch's own. With `home`, the
+    /// app takes that folder for the user's home folder (`CFFIXED_USER_HOME`) and makes its
+    /// own folder for unsaved maps under it, where it would in the user's home.
     @MainActor
     func launch(
         library: URL, opening files: [URL] = [], toolbar: String = "MindyUITests", savingToolbar: Bool = false, dark: Bool = false,
         shortcuts: URL? = nil, terminalPlacement: String = "MindyUITestsTerminalPlacement", terminalScript: URL? = nil,
-        terminalShell: String? = nil, claudeCommand: String? = nil, sessions: URL? = nil, mapRules: URL? = nil
+        terminalShell: String? = nil, claudeCommand: String? = nil, sessions: URL? = nil, mapRules: URL? = nil,
+        home: URL? = nil
     ) {
         let shortcuts = shortcuts ?? FileManager.default.temporaryDirectory.appending(path: "shortcuts-\(UUID().uuidString).json")
         let sessions = sessions ?? FileManager.default.temporaryDirectory.appending(path: "sessions-\(UUID().uuidString).json")
         let mapRules = mapRules ?? FileManager.default.temporaryDirectory.appending(path: "rules-\(UUID().uuidString).md")
+        let untitledMaps = FileManager.default.temporaryDirectory.appending(path: "untitled-\(UUID().uuidString)")
+        launchEnvironment = home.map { ["CFFIXED_USER_HOME": $0.path] } ?? [:]
         launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-MindyLibrary", library.path, "-MindyToolbar", toolbar,
                            "-AppleShowScrollBars", "Always", "-MindyAppearance", dark ? "Dark" : "Light",
                            "-MindyShortcuts", shortcuts.path, "-MindyTerminalPlacementKey", terminalPlacement,
                            "-MindySessions", sessions.path, "-MindyMapRules", mapRules.path]
+            + (home == nil ? ["-MindyUntitledMapsFolder", untitledMaps.path] : [])
             + (savingToolbar ? [] : ["-MindyToolbarDoesNotSave", "YES"])
             + (terminalScript.map { ["-MindyTerminalScript", $0.path] } ?? [])
             + (terminalShell.map { ["-MindyTerminalShell", $0] } ?? [])

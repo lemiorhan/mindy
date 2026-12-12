@@ -85,7 +85,10 @@ please report them. What changed in each version is in [CHANGELOG.md](CHANGELOG.
 ### Claude
 
 - View > Show Terminal opens a terminal panel beside the map, below it, or in a window of
-  its own. Its shell starts in the map's folder.
+  its own. Its shell starts in the map's folder. Until a map is saved as a Mindy file,
+  including a map opened from an XMind file, its shell starts in
+  `~/Library/Application Support/Mindy/Untitled Maps`. Mindy puts nothing else there.
+  That is the folder Claude Code asks you to trust.
 - If [Claude Code](https://code.claude.com/docs/en/setup) is installed, the panel starts it
   with tools to read and change this map. Ask it to build, extend or tidy the map in your
   own words. Everything Claude changes in one request is one step in Edit > Undo, and the

@@ -29,7 +29,7 @@ class UITestsLaunchThroughTheHelper(unittest.TestCase):
         self.assertTrue(all(".launch(library:" in path.read_text() for path in tests if path.name.endswith("Tests.swift")))
 
     def test_the_pattern_finds_the_helpers_own_launch(self):
-        self.assertEqual(len(own_launches(HELPER.read_text())), 1)
+        self.assertEqual(len(own_launches(HELPER.read_text())), 2)
 
     def test_the_pattern_finds_each_way_of_starting_the_app(self):
         lines = [

@@ -555,8 +555,13 @@ almaya başladı (T26), terminal panelinin ve Claude'un UI testleri de geçti
     görünmez.
   - "Start Claude" düğmesi komutu shell'e yazar. Shell'de o an başka bir şey
     çalışıyorsa düğme kapalıdır.
-- Terminal paneli haritanın klasöründe açılır. Kaydedilmemiş harita için ev
-  klasöründe.
+- Terminal paneli haritanın klasöründe açılır. Kaydedilmemiş harita için
+  Mindy'nin kendi klasöründe: `~/Library/Application Support/Mindy/Untitled
+  Maps`. XMind'dan açılan harita da Mindy dosyası olarak kaydedilene kadar
+  bu klasörü kullanır. Claude Code başladığı klasöre güvenilip
+  güvenilmediğini soruyor. Mindy bu klasöre başka bir şey koymuyor. Önce ev
+  klasöründe açılıyordu. Hayır diyen kullanıcı harita kaydedilene kadar
+  Claude'u kullanamıyordu (kullanıcı seçti, 2026-12-12).
 - Komut bulunamazsa terminal paneli Claude Code'un kurulum sayfasını ve
   Settings'teki komut alanını gösterir. Terminal yine çalışır. Mindy Claude
   Code'u kurmaz.

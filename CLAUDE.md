@@ -102,6 +102,13 @@ de oradan okuyor (2026-12-10). `-skipPackagePluginValidation` kullanılmaz.
   okur. Bu Mac'te `.zshrc` PATH'e Dropbox'taki bir klasörü koyuyor. Shell
   onu açarken macOS Mindy için izin sordu ve test beklerken düştü
   (2026-12-10).
+- Kaydedilmemiş haritanın terminali `Library.json`'un yanındaki `Untitled
+  Maps` klasöründe açılır. App klasörü yoksa oluşturur. `Launch.swift` her
+  açılışa ayrı, henüz olmayan bir klasörü `-MindyUntitledMapsFolder <yol>`
+  ile verir. `home` verilen açılışta bu argüman gitmez. App o klasörü
+  `CFFIXED_USER_HOME` ile ev klasörü sanar, `Untitled Maps`'i onun altında
+  kurar. Varsayılan yol böylece kullanıcının klasörüne dokunmadan test
+  ediliyor.
 - Claude'u başlatan komut Settings'te, defaults'ta `ClaudeCommand`'dadır. UI
   testleri onu `-ClaudeCommand <komut>` ile verir: `ClaudeTests`'te Claude
   yerine geçen bir `sh` script'i. Haritaların session'ları `Library.json`'un

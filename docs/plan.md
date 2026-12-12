@@ -2104,7 +2104,8 @@ Kabul kriterleri:
 - Terminal paneli kapalı gelir. Varsayılan yer sağ, tuval ile özellik paneli
   arasında. Yer hatırlanır.
 - Shell kullanıcının login shell'i, etkileşimli. Haritanın klasöründe açılır,
-  kaydedilmemiş harita için ev klasöründe.
+  kaydedilmemiş harita için ev klasöründe. 2026-12-12'de değişti: "Yayın
+  hazırlığı", "Kaydedilmemiş haritanın klasörü".
 - Düz ve ⌃ ile basılan tuşlar terminale, ⌘ ile basılanlar menüye gider.
   SwiftTerm bunu kendiliğinden yapmıyor (T20'nin cevapları):
   - ⌥ ile yazılan karakter için `optionAsMetaKey` false verilir.
@@ -2870,6 +2871,75 @@ Testi olmayan davranışlardan elle görülenler:
 - İstek gönderilmedi. Claude `/exit` ile kapatıldı.
 - Güven kalıcı yazılmadı. Claude Code'un ayarında ev klasörü için
   `hasTrustDialogAccepted` false.
+
+### Kaydedilmemiş haritanın klasörü
+
+- Kullanıcı 2026-12-12'de `start.sh` ile açtığı Mindy'de adsız bir haritada
+  terminali açtı. Mindy Claude'u ev klasöründe başlattı. Claude Code ev
+  klasörüne güvenilip güvenilmediğini sordu. Güven verilmedi, Claude
+  kapandı.
+  - Ev klasörü için `hasTrustDialogAccepted` hâlâ false.
+  - Panelin shell'i `/bin/zsh -l -i` olarak çalışıyordu. Bu, Mindy'nin
+    başlattığı Claude bittikten sonra shell'in geçtiği hal.
+- Kullanıcı shell'de bir klasör açıp Claude Code'u elle başlattı. Bu Claude
+  Mindy'nin `--mcp-config`, `--settings` ve `--append-system-prompt-file`
+  argümanlarını almadı. Haritayı Mindy'de değil, claude.ai'ın XMind
+  connector'ıyla XMind'da kurdu.
+  - Konuşma kaydında `mcp__mindy__` hiç geçmiyor. `mcp__claude_ai_XMind__`
+    araçları var.
+- Kullanıcının kararı: kaydedilmemiş haritanın terminali Mindy'nin kendi
+  klasöründe, `Untitled Maps`'te açılır (`docs/kararlar.md`, "Terminal
+  paneli"). App klasörü yoksa oluşturur.
+- Test: `TerminalTests.testTheTerminalOfAnUnsavedMapStartsInTheFolderForUnsavedMaps`.
+  App'e `CFFIXED_USER_HOME` ile testin kendi ev klasörü veriliyor. App
+  varsayılan yolu onun altında kuruyor, test shell'in `pwd -P`'sini elle
+  yazılmış yolla karşılaştırıyor. Kullanıcının Application Support'una
+  dokunulmuyor.
+  - İlk hali klasörü `-MindyUntitledMapsFolder` ile veriyordu. Review bunu
+    BLOCKER saydı: varsayılan yol hiçbir testte çalışmıyordu.
+  - Mutation:
+
+    | Mutant | Sonuç |
+    |---|---|
+    | Klasörün adı `Untitled` | kırmızı |
+    | Shell ev klasöründe açılıyor | kırmızı |
+    | Klasör oluşturulmuyor | kırmızı: shell `/`'da açıldı |
+
+- Klasör oluşturulamazsa hata yutuluyor ve shell `/`'da açılıyor. Üçüncü
+  mutant bunu gösterdi. Application Support'ta klasör açılamaması
+  beklenmiyor.
+- Review'ün NOTE'larından kullanıcı dökümanlardaki üç düzeltmeyi seçti
+  (2026-12-12). Klasörün boş kaldığını söyleyen cümleler artık "Mindy oraya
+  başka bir şey koymuyor" diyor: Claude oraya dosya yazabilir. XMind'dan
+  açılan haritanın da bu klasörü kullandığı yazıldı. Seçilmeyenler 0.1.0'dan
+  sonraya kaldı:
+  - Klasör açılamazsa kullanıcıyı uyarmak.
+  - Claude'un da bu klasörde başladığını gösteren bir test. Kaydedilmiş
+    haritalarda da yok, kodda ikisi aynı değişkeni kullanıyor.
+  - Application Support'taki yolları tek bir yardımcıda toplamak. Kütüphane,
+    kısayollar, session'lar ve kurallar da aynı kalıpla yazılı, varsayılan
+    yollarını bir test korumuyor.
+- `TerminalTests`, `ClaudeTests` ve `LaunchTests`: test `-MindyUntitledMapsFolder`
+  ile yazılmışken 20 testin 20'si geçti, runtime uyarısı 0. Test yeniden
+  yazıldıktan sonraki koşuda 19'u geçti. Düşen
+  `testTheTerminalKeepsItsSizeWhenTheWindowIsMadeSmaller` oldu: pencere her
+  zamankinden çok daha genişti, panel pencereyle küçüldü. Değişiklik bu
+  testin yoluna dokunmuyor, test dosya açıyor. Tek başına koşunca geçti.
+  Mac o sırada kullanılıyor olabilirdi.
+- Doğrulama turu BLOCKER'ı kapattı, testte iki NOTE buldu. İkisi de yanlış
+  bir kırmızıya yol açabilirdi, kullanıcı düzeltilmesini seçti: iki yol da
+  aynı biçimde çözülüyor, ve test dosyanın satırı bitene kadar bekliyor.
+  Klasörün adını değiştiren mutant düzeltilmiş testi de kırdı.
+- Düzeltmeden sonraki üç sınıflık koşuda yine 19 test geçti. Bu sefer
+  `ClaudeTests.testClaudesChangeWaitsWhileTheUserTypesATitle` düştü:
+  `REQUEST DONE`'dan hemen sonra "Rent" node'una beklemeden bakıyor. Tek
+  başına koşunca geçti. Bu test de dosya açıyor. Değişiklikten sonra tek bir
+  koşuda üç sınıfın 20 testinin hepsi geçmedi. Bunu Mac boştayken yapılacak
+  full run gösterecek.
+- Doğrulanmadı: adsız haritada başlayan session, harita kaydedilip yeniden
+  açılınca devam ediyor mu. Yeniden açılan harita kendi klasöründe başlıyor,
+  session ise `Untitled Maps`'te başlamıştı. Ev klasöründe başlayan
+  session'da da aynı soru vardı.
 
 ### Temizlik
 

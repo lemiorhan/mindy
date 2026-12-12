@@ -162,6 +162,31 @@ final class TerminalTests: XCTestCase {
         XCTAssertEqual(nodeCount(in: canvas), 3)
     }
 
+    /// An unsaved map's terminal starts in Mindy's folder for unsaved maps under Application
+    /// Support, which the app makes, and not in the home folder (docs/kararlar.md, "Terminal
+    /// paneli"). The app is given a home folder of the test's own, so the user's Application
+    /// Support stays untouched.
+    @MainActor
+    func testTheTerminalOfAnUnsavedMapStartsInTheFolderForUnsavedMaps() throws {
+        let home = folder.appending(path: "home")
+        let pwd = folder.appending(path: "pwd")
+        let script = folder.appending(path: "pwd.sh")
+        try "pwd -P > '\(pwd.path)'\nexec cat\n".write(to: script, atomically: true, encoding: .utf8)
+        let app = XCUIApplication()
+        app.launch(library: folder.appending(path: "no-library.json"), terminalScript: script, home: home)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "canvas").firstMatch.waitForExistence(timeout: 10))
+        choose("View", "Show Terminal", in: app)
+        let deadline = Date().addingTimeInterval(10)
+        while !((try? String(contentsOf: pwd, encoding: .utf8))?.hasSuffix("\n") ?? false), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        let shellFolder = try String(contentsOf: pwd, encoding: .utf8).trimmingCharacters(in: .newlines)
+        XCTAssertEqual(
+            URL(filePath: shellFolder).resolvingSymlinksInPath().path,
+            home.appending(path: "Library/Application Support/Mindy/Untitled Maps").resolvingSymlinksInPath().path
+        )
+    }
+
     /// Bottom is below the canvas, as wide as it. The placement is there after relaunch.
     /// The test ends on Right, the default, so a later run in which Bottom is not saved
     /// finds Right under its key and fails.

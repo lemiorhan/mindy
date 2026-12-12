@@ -57,6 +57,14 @@ final class TerminalPanel: NSObject {
         UserDefaults.standard.string(forKey: "MindyTerminalPlacementKey") ?? "TerminalPlacement"
     }
 
+    /// Claude Code first asks whether to trust the folder it starts in. An unsaved map's
+    /// shell starts here rather than in the home folder: Mindy puts nothing else here.
+    /// UI tests give their own with `MindyUntitledMapsFolder`.
+    private static let untitledMapsFolder = UserDefaults.standard.string(forKey: "MindyUntitledMapsFolder")
+        .map { URL(filePath: $0) }
+        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appending(path: "Mindy/Untitled Maps")
+
     init(document: MindMapDocument, canvasView: CanvasView, middle: NSSplitView) {
         self.document = document
         self.canvasView = canvasView
@@ -162,7 +170,13 @@ final class TerminalPanel: NSObject {
     }
 
     private func start(_ terminalView: TerminalPanelView) {
-        let folder = document?.fileURL?.deletingLastPathComponent() ?? FileManager.default.homeDirectoryForCurrentUser
+        let folder: URL
+        if let file = document?.fileURL {
+            folder = file.deletingLastPathComponent()
+        } else {
+            folder = Self.untitledMapsFolder
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
         var environment = TerminalShell.environment(inheriting: ProcessInfo.processInfo.environment)
         if let script = UserDefaults.standard.string(forKey: "MindyTerminalScript") {
             terminalView.startProcess(
