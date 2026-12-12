@@ -320,7 +320,7 @@ final class ClaudeTests: XCTestCase {
         waitUntil(canvas, is: "exists == false")
     }
 
-    /// Claude quits in the middle of a request. The bar says so and offers to start it
+    /// Claude quits in the middle of a request. The bar says so and offers only to start it
     /// again, the request is over, and Start Claude starts a new session: the first one
     /// left no transcript. What is half typed at the prompt does not run in front of it.
     /// The second Claude quits without a request: one that starts a request and quits
@@ -341,6 +341,8 @@ final class ClaudeTests: XCTestCase {
         let start = app.buttons["startClaude"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["claudeBarMessage"].value as? String, "Claude Code has quit.")
+        XCTAssertFalse(app.buttons["installClaude"].exists)
+        XCTAssertFalse(app.buttons["claudeSettings"].exists)
         app.textViews["terminal"].click()
         app.typeText("echo half")
         start.click()
@@ -353,6 +355,41 @@ final class ClaudeTests: XCTestCase {
 
         app.windows.containing(.layoutArea, identifier: "canvas").firstMatch.buttons[XCUIIdentifierCloseWindow].click()
         waitUntil(canvas, is: "exists == false")
+    }
+
+    /// Claude Code that never starts: at the panel's first width, 420 points to the right
+    /// of the canvas, the bar's message and its three buttons are each as wide as their
+    /// text and inside the panel, Start Claude at its right edge. The widths are measured
+    /// here, with the system font the app uses. Below the bar the terminal reaches the
+    /// bottom of the window.
+    @MainActor
+    func testTheBarOfAClaudeThatDidNotStartShowsItsMessageAndButtonsWhole() throws {
+        let app = XCUIApplication()
+        _ = launch(app, opening: try map(), claude: "false")
+        openTerminal(app, until: "$")
+        let message = app.staticTexts["claudeBarMessage"]
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        XCTAssertEqual(message.value as? String, "Claude Code did not start.")
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let textWidth = NSAttributedString(string: "Claude Code did not start.", attributes: [.font: font]).size().width
+        XCTAssertGreaterThanOrEqual(message.frame.width, textWidth.rounded(.down))
+
+        let panel = app.textViews["terminal"].frame
+        XCTAssertEqual(panel.width, 420, accuracy: 0.5, "the panel is not at its first width")
+        let buttons = [("installClaude", "Install Claude Code\u{2026}"), ("claudeSettings", "Settings\u{2026}"),
+                       ("startClaude", "Start Claude")]
+        for (identifier, title) in buttons {
+            let frame = app.buttons[identifier].frame
+            let button = NSButton(title: title, target: nil, action: nil)
+            button.bezelStyle = .push
+            XCTAssertGreaterThanOrEqual(frame.width, button.fittingSize.width - 1, title)
+            XCTAssertGreaterThanOrEqual(frame.minX, panel.minX, title)
+            XCTAssertLessThanOrEqual(frame.maxX, panel.maxX, title)
+        }
+        XCTAssertGreaterThanOrEqual(message.frame.minX, panel.minX)
+        XCTAssertLessThanOrEqual(message.frame.maxX, panel.maxX)
+        XCTAssertGreaterThan(app.buttons["startClaude"].frame.maxX, panel.maxX - 20, "Start Claude is not at the right edge")
+        XCTAssertEqual(panel.maxY, app.scrollViews["canvasArea"].frame.maxY, accuracy: 1, "the terminal does not reach the bottom")
     }
 
     /// With the terminal in its own window, a title still being typed in the map's window

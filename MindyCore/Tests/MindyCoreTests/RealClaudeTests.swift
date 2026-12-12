@@ -64,18 +64,17 @@ private let prices: [String: (input: Double, output: Double, cacheRead: Double)]
     "claude-fable-5-2": (8, 40, 0.2),
 ]
 
-/// One model call while Claude Code answers. An answer that asks the advisor holds
-/// several: Claude's own calls and the advisor's.
-private struct ModelCall {
-    var answer: Int
+/// One model's tokens over the whole request, from the `modelUsage` of Claude Code's
+/// `result` event. `stream-json` has no right usage for each model call: an answer carries
+/// the usage its stream started with, and its output tokens stop there.
+private struct ModelUsage {
     var model: String
-    var isAdvisor: Bool
-    var tools: [String]
     var input: Int
     var cacheWrite5m: Int
     var cacheWrite1h: Int
     var cacheRead: Int
     var output: Int
+    var charged: Double?
 
     /// Nil for a model `prices` does not list.
     var dollars: Double? {
@@ -87,42 +86,25 @@ private struct ModelCall {
     }
 }
 
-/// The model calls in Claude Code's `stream-json` output. Claude Code repeats an answer
-/// once for each of its content blocks, each time with the answer's whole usage.
-private func modelCalls(in events: [JSON]) -> [ModelCall] {
-    var ids: [String] = []
-    var answers: [String: (model: String, usage: JSON, tools: [String])] = [:]
-    for event in events where event["type"] == "assistant" {
-        guard let message = event["message"], let id = message["id"]?.string,
-              let model = message["model"]?.string, let usage = message["usage"] else { continue }
-        if answers[id] == nil {
-            ids.append(id)
-            answers[id] = (model, usage, [])
-        }
-        answers[id]?.tools += (message["content"]?.arrayItems ?? [])
-            .filter { $0["type"] == "tool_use" }.compactMap { $0["name"]?.string }
-    }
-    return ids.enumerated().flatMap { index, id in
-        let answer = answers[id]!
-        let iterations = answer.usage["iterations"]?.arrayItems ?? []
-        return iterations.enumerated().map { place, call in
-            let written = call["cache_creation"]
-            return ModelCall(
-                answer: index + 1, model: call["model"]?.string ?? answer.model,
-                isAdvisor: call["type"] == "advisor_message",
-                tools: place == iterations.count - 1 ? answer.tools : [],
-                input: call["input_tokens"]?.int ?? 0,
-                cacheWrite5m: written?["ephemeral_5m_input_tokens"]?.int ?? 0,
-                cacheWrite1h: written?["ephemeral_1h_input_tokens"]?.int ?? 0,
-                cacheRead: call["cache_read_input_tokens"]?.int ?? 0,
-                output: call["output_tokens"]?.int ?? 0)
-        }
+/// The five-minute writes are what the one-hour count leaves of all writes: on 2026-12-12
+/// `cacheCreationEphemeral5mInputTokens` said 0 of 8,219 such writes, and Claude Code
+/// charged them at the five-minute price.
+private func modelUsages(in events: [JSON]) -> [ModelUsage] {
+    guard case .object(let models)? = events.last(where: { $0["type"] == "result" })?["modelUsage"] else { return [] }
+    return models.keys.sorted().map { model in
+        let usage = models[model]!
+        let written = usage["cacheCreationInputTokens"]?.int ?? 0
+        let hour = usage["cacheCreationEphemeral1hInputTokens"]?.int ?? 0
+        return ModelUsage(
+            model: model, input: usage["inputTokens"]?.int ?? 0, cacheWrite5m: written - hour, cacheWrite1h: hour,
+            cacheRead: usage["cacheReadInputTokens"]?.int ?? 0, output: usage["outputTokens"]?.int ?? 0,
+            charged: usage["costUSD"]?.number)
     }
 }
 
-/// Writes the request's `stream-json` output and a table of its model calls to a folder
-/// under `root` named by the time. The table ends with each model's sum next to what Claude
-/// Code itself charged, so a price out of date in `prices` shows there.
+/// Writes the request's `stream-json` output and a table of each model's tokens to a folder
+/// under `root` named by the time. Each row puts the dollars `prices` gives next to what
+/// Claude Code charged, so a price out of date shows there.
 private func writeCostLog(of output: String, events: [JSON], under root: URL) throws -> (folder: URL, table: String) {
     let time = Date().formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
     let folder = root.appending(path: time)
@@ -130,25 +112,16 @@ private func writeCostLog(of output: String, events: [JSON], under root: URL) th
     try Data(output.utf8).write(to: folder.appending(path: "stream.jsonl"))
     func usd(_ value: Double?) -> String { value.map { String(format: "%.6f", $0) } ?? "unknown" }
 
-    let calls = modelCalls(in: events)
-    var rows = ["answer\tmodel\tcall\ttools\tinput\tcache_write_5m\tcache_write_1h\tcache_read\toutput\tusd"]
-    for call in calls {
+    var rows = ["model\tinput\tcache_write_5m\tcache_write_1h\tcache_read\toutput\tusd\tclaude_code_usd"]
+    for usage in modelUsages(in: events) {
         let fields: [String] = [
-            "\(call.answer)", call.model, call.isAdvisor ? "advisor" : "claude", call.tools.joined(separator: ","),
-            "\(call.input)", "\(call.cacheWrite5m)", "\(call.cacheWrite1h)", "\(call.cacheRead)", "\(call.output)",
-            usd(call.dollars),
+            usage.model, "\(usage.input)", "\(usage.cacheWrite5m)", "\(usage.cacheWrite1h)", "\(usage.cacheRead)",
+            "\(usage.output)", usd(usage.dollars), usd(usage.charged),
         ]
         rows.append(fields.joined(separator: "\t"))
     }
-    let charged = events.last { $0["type"] == "result" }
-    let models = Set(calls.map(\.model)).sorted()
-    for model in models {
-        let own = calls.filter { $0.model == model }.map(\.dollars)
-        let sum = own.contains(nil) ? nil : own.compactMap { $0 }.reduce(0, +)
-        rows.append("total\t\(model)\tcomputed\t\t\t\t\t\t\t\(usd(sum))")
-        rows.append("total\t\(model)\tClaude Code\t\t\t\t\t\t\t\(usd(charged?["modelUsage"]?[model]?["costUSD"]?.number))")
-    }
-    rows.append("total\tall\tClaude Code\t\t\t\t\t\t\t\(usd(charged?["total_cost_usd"]?.number))")
+    let result = events.last { $0["type"] == "result" }
+    rows.append("all\t\t\t\t\t\t\t\(usd(result?["total_cost_usd"]?.number))")
     let table = rows.joined(separator: "\n") + "\n"
     try table.write(to: folder.appending(path: "costs.tsv"), atomically: true, encoding: .utf8)
     return (folder, table)
@@ -211,8 +184,8 @@ struct RealClaudeTests {
         let outcome = messages.last { $0["type"] == "result" }
         let log = try writeCostLog(of: result.output, events: messages, under: repository.appending(path: ".build/real-claude"))
         print("Real Claude: status \(result.status), tools \(tools), log \(log.folder.path)\n\(log.table)")
-        #expect(!modelCalls(in: messages).isEmpty, "stream-json carried no usage the log can read")
-        #expect(!log.table.contains("unknown"), "a call or a total in the log has no dollars")
+        #expect(!modelUsages(in: messages).isEmpty, "the result carried no modelUsage the log can read")
+        #expect(!log.table.contains("unknown"), "a model or the total in the log has no dollars")
 
         #expect(result.status == 0)
         #expect(outcome?["is_error"] == false)
@@ -229,62 +202,38 @@ struct RealClaudeTests {
     }
 }
 
-/// The first real run (2026-12-11), its usage without its content. The expected dollars for
-/// each model are what Claude Code charged for that run, not computed here.
+/// The real run of 2026-12-12, its usage without its content. The dollars expected for each
+/// model are what Claude Code charged for that run, not computed here.
 @Suite("Claude cost log")
 struct ClaudeCostLogTests {
-    static func call(_ input: Int, _ output: Int, read: Int, write5m: Int = 0, write1h: Int = 0) -> JSON {
-        ["type": "message", "input_tokens": .int(input), "output_tokens": .int(output),
-         "cache_read_input_tokens": .int(read), "cache_creation_input_tokens": .int(write5m + write1h),
-         "cache_creation": ["ephemeral_5m_input_tokens": .int(write5m), "ephemeral_1h_input_tokens": .int(write1h)]]
-    }
+    static let run: [JSON] = [
+        ["type": "assistant", "message": [
+            "id": "msg_1", "model": "claude-opus-5-5", "content": [["type": "tool_use", "name": "ToolSearch"]],
+            "usage": ["input_tokens": 2, "output_tokens": 5, "cache_read_input_tokens": 12399, "cache_creation_input_tokens": 26334],
+        ]],
+        ["type": "result", "total_cost_usd": .double(1.8133962), "modelUsage": [
+            "claude-opus-5-5": [
+                "inputTokens": 14, "outputTokens": 12117, "cacheReadInputTokens": 300646, "cacheCreationInputTokens": 54900,
+                "cacheCreationEphemeral5mInputTokens": 0, "cacheCreationEphemeral1hInputTokens": 46681,
+                "costUSD": .double(0.7170681999999999),
+            ],
+            "claude-fable-5-2": [
+                "inputTokens": 99411, "outputTokens": 7526, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0,
+                "cacheCreationEphemeral5mInputTokens": 0, "cacheCreationEphemeral1hInputTokens": 0,
+                "costUSD": .double(1.096328),
+            ],
+        ]],
+    ]
 
-    static func answer(_ id: String, _ block: JSON, _ calls: [JSON]) -> JSON {
-        ["type": "assistant",
-         "message": ["id": .string(id), "model": "claude-opus-5-5", "content": [block], "usage": ["iterations": .array(calls)]]]
-    }
-
-    static func tool(_ name: String) -> JSON { ["type": "tool_use", "name": .string(name)] }
-
-    static let firstRun: [JSON] = {
-        let first = [call(2, 105, read: 12387, write1h: 27437)]
-        let second = [call(2, 90, read: 39824, write1h: 3660)]
-        let advisor: JSON = [
-            "type": "advisor_message", "model": "claude-fable-5-2", "input_tokens": 52182, "output_tokens": 2474,
-            "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
-            "cache_creation": ["ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 0],
-        ]
-        let third = [call(2, 4306, read: 43484, write1h: 2811), advisor, call(2, 4793, read: 46295, write5m: 5385)]
-        return [
-            answer("msg_1", ["type": "thinking"], first),
-            answer("msg_1", tool("ToolSearch"), first),
-            ["type": "user"],
-            answer("msg_2", tool("mcp__mindy__read_guide"), second),
-            answer("msg_2", tool("mcp__mindy__read_map"), second),
-            answer("msg_3", ["type": "thinking"], third),
-            answer("msg_3", ["type": "server_tool_use", "name": "advisor"], third),
-            answer("msg_3", tool("mcp__mindy__change_map"), third),
-            ["type": "result", "total_cost_usd": .double(1.028915),
-             "modelUsage": ["claude-opus-5-5": ["costUSD": .double(0.512499)], "claude-fable-5-2": ["costUSD": .double(0.516416)]]],
-        ]
-    }()
-
-    @Test func eachModelCallIsARowAndEachModelsSumIsWhatClaudeCodeCharged() throws {
+    @Test func eachModelIsARowAndCostsWhatClaudeCodeCharged() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "cost-log-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
-        let log = try writeCostLog(of: "the stream\n", events: Self.firstRun, under: root)
+        let log = try writeCostLog(of: "the stream\n", events: Self.run, under: root)
         let expected = """
-            answer\tmodel\tcall\ttools\tinput\tcache_write_5m\tcache_write_1h\tcache_read\toutput\tusd
-            1\tclaude-opus-5-5\tclaude\tToolSearch\t2\t0\t27437\t12387\t105\t0.224081
-            2\tclaude-opus-5-5\tclaude\tmcp__mindy__read_guide,mcp__mindy__read_map\t2\t0\t3660\t39824\t90\t0.039053
-            3\tclaude-opus-5-5\tclaude\t\t2\t0\t2811\t43484\t4306\t0.117313
-            3\tclaude-fable-5-2\tadvisor\t\t52182\t0\t0\t0\t2474\t0.516416
-            3\tclaude-opus-5-5\tclaude\tmcp__mindy__change_map\t2\t5385\t0\t46295\t4793\t0.132052
-            total\tclaude-fable-5-2\tcomputed\t\t\t\t\t\t\t0.516416
-            total\tclaude-fable-5-2\tClaude Code\t\t\t\t\t\t\t0.516416
-            total\tclaude-opus-5-5\tcomputed\t\t\t\t\t\t\t0.512499
-            total\tclaude-opus-5-5\tClaude Code\t\t\t\t\t\t\t0.512499
-            total\tall\tClaude Code\t\t\t\t\t\t\t1.028915
+            model\tinput\tcache_write_5m\tcache_write_1h\tcache_read\toutput\tusd\tclaude_code_usd
+            claude-fable-5-2\t99411\t0\t0\t0\t7526\t1.096328\t1.096328
+            claude-opus-5-5\t14\t8219\t46681\t300646\t12117\t0.717068\t0.717068
+            all\t\t\t\t\t\t\t1.813396
 
             """
         #expect(log.table == expected)
@@ -295,12 +244,8 @@ struct ClaudeCostLogTests {
     @Test func aModelWithoutAPriceIsUnknownRatherThanFree() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "cost-log-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
-        let other: JSON = ["type": "assistant", "message": [
-            "id": "msg_1", "model": "claude-other", "content": [],
-            "usage": ["iterations": [Self.call(10, 10, read: 0)]],
-        ]]
+        let other: JSON = ["type": "result", "modelUsage": ["claude-other": ["inputTokens": 10, "outputTokens": 10]]]
         let table = try writeCostLog(of: "", events: [other], under: root).table
-        #expect(table.contains("1\tclaude-other\tclaude\t\t10\t0\t0\t0\t10\tunknown\n"))
-        #expect(table.contains("total\tclaude-other\tcomputed\t\t\t\t\t\t\tunknown\n"))
+        #expect(table.contains("claude-other\t10\t0\t0\t0\t10\tunknown\tunknown\n"))
     }
 }

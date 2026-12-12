@@ -63,13 +63,11 @@ de oradan okuyor (2026-12-10). `-skipPackagePluginValidation` kullanılmaz.
   kullanıcıya sor:
   `MINDY_CLAUDE_COMMAND=<komut> swift test --package-path MindyCore --filter RealClaudeTests`
   Test her koşuyu `.build/real-claude/<zaman>/` altına yazar.
-  `costs.tsv`'de her model çağrısı bir satır: modeli, advisor olup
-  olmadığı, token'ları ve doları. Sonda her modelin toplamı, Claude Code'un
-  kendi hesapladığı tutarın yanında durur. İkisi tutmazsa testteki
-  `prices` tablosu eskimiştir. Claude Code'un ham çıktısı `stream.jsonl`'da.
-  Log'u yazan kod `stream-json` çıktısını, Claude Code'un konuşma kaydında
-  görülen biçimde varsayıyor. Bu biçim `stream-json`'da henüz görülmedi.
-  Görülmezse test log boş kaldığı için kırmızı olur.
+  `costs.tsv`'de her model bir satır: token'ları, testteki `prices`
+  tablosundan hesaplanan dolar ve Claude Code'un kendi hesapladığı tutar.
+  İkisi tutmazsa `prices` tablosu eskimiştir. Model çağrısı başına satır
+  yok, çünkü `stream-json` çağrı başına doğru token vermiyor (2026-12-12).
+  Claude Code'un ham çıktısı `stream.jsonl`'da.
 - `tools/` altındaki Python script'lerinin testleri:
   `python3 -I -m unittest discover -s tools`
 - Bir fixture'ı yeniden üretmek iki adım. Önce orijinal anonimleştirilir:

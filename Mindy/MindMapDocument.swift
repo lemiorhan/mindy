@@ -141,7 +141,7 @@ final class MindMapDocument: NSDocument {
         window.initialFirstResponder = canvasView
         sidebar.canvasView = canvasView
         inspector.canvasView = canvasView
-        terminal = TerminalPanel(document: self, canvasView: canvasView, split: split, middle: middle)
+        terminal = TerminalPanel(document: self, canvasView: canvasView, middle: middle)
         window.layoutIfNeeded()
         fit(canvasView, in: scrollView)
         window.center()

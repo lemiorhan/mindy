@@ -617,6 +617,14 @@ almaya başladı (T26), terminal panelinin ve Claude'un UI testleri de geçti
     modu izlediği doğrulanmadı.
   - Panelin ilk genişliği sağda 420, ilk yüksekliği altta 220 punto.
     Kullanıcının sürükleyerek verdiği boyut hatırlanmaz.
+  - Bölme çizgisi sürüklenince panel sağda 240 puntodan dar, altta 120
+    puntodan alçak olmaz. Ayrı penceresinin en küçük boyu da bu.
+  - Pencere büyüyüp küçülünce panel boyunu korur, aradaki farkı tuval alır.
+    Panel açılınca pencere büyümez, panelin yerini tuval verir (kullanıcı
+    seçti, 2026-12-12).
+  - Şeritte mesaj ve "Start Claude" bir satırda, "Install Claude Code…" ve
+    "Settings…" altındaki satırda durur. Tek satırda panelin ilk genişliği
+    mesaja yer bırakmıyordu (2026-12-12).
 - T25'te kullanıcıya sorulmadan seçilenler (2026-12-10):
   - Anahtar environment değişkeniyle değil, iki dosyanın içinde verilir:
     MCP ayarında ve hook'un header'larında. Claude Code'un dökümanı

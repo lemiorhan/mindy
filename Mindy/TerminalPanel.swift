@@ -25,10 +25,12 @@ final class TerminalPanel: NSObject {
 
     private weak var document: MindMapDocument?
     private weak var canvasView: CanvasView?
-    private let split: NSSplitViewController
-    /// The canvas, with the panel below it when it is at the bottom.
+    /// The canvas, with the panel to its right or below it.
     private let middle: NSSplitView
     private let container = TerminalContainer()
+    /// To the right of the canvas the panel reaches under the toolbar, as the canvas does;
+    /// this view keeps the terminal below the toolbar.
+    private let rightView = NSView()
     private var terminalView: TerminalPanelView?
     private let bar = ClaudeBar()
     private var launch: ClaudeLaunch?
@@ -45,8 +47,6 @@ final class TerminalPanel: NSObject {
     private var shellCheck: Timer?
     private var terminalBelowBar: NSLayoutConstraint?
     private var terminalAtTop: NSLayoutConstraint?
-    private let rightController = NSViewController()
-    private var rightItem: NSSplitViewItem?
     private var windowController: TerminalWindowController?
 
     private static let rightWidth: CGFloat = 420
@@ -57,14 +57,12 @@ final class TerminalPanel: NSObject {
         UserDefaults.standard.string(forKey: "MindyTerminalPlacementKey") ?? "TerminalPlacement"
     }
 
-    init(document: MindMapDocument, canvasView: CanvasView, split: NSSplitViewController, middle: NSSplitView) {
+    init(document: MindMapDocument, canvasView: CanvasView, middle: NSSplitView) {
         self.document = document
         self.canvasView = canvasView
-        self.split = split
         self.middle = middle
         placement = UserDefaults.standard.string(forKey: Self.placementKey).flatMap(TerminalPlacement.init) ?? .right
         super.init()
-        rightController.view = NSView()
         middle.delegate = self
         bar.start.target = self
         bar.start.action = #selector(startClaude(_:))
@@ -290,23 +288,10 @@ final class TerminalPanel: NSObject {
     private func attach() {
         switch placement {
         case .right:
-            pin(container, in: rightController.view, belowToolbar: true)
-            let items = split.splitViewItems
-            let middleIndex = items.firstIndex { $0.viewController.view === middle }!
-            let middleEdge = middle.frame.maxX
-            let item = NSSplitViewItem(viewController: rightController)
-            item.holdingPriority = NSLayoutConstraint.Priority(260)
-            item.minimumThickness = Self.minimumSize.width
-            split.insertSplitViewItem(item, at: middleIndex + 1)
-            rightItem = item
-            split.splitView.layoutSubtreeIfNeeded()
-            split.splitView.setPosition(middleEdge - Self.rightWidth, ofDividerAt: middleIndex)
+            pin(container, in: rightView, belowToolbar: true)
+            besideCanvas(rightView, toTheRight: true, size: Self.rightWidth)
         case .bottom:
-            container.translatesAutoresizingMaskIntoConstraints = true
-            middle.addArrangedSubview(container)
-            middle.setHoldingPriority(NSLayoutConstraint.Priority(260), forSubviewAt: 1)
-            middle.layoutSubtreeIfNeeded()
-            middle.setPosition(middle.bounds.height - Self.bottomHeight, ofDividerAt: 0)
+            besideCanvas(container, toTheRight: false, size: Self.bottomHeight)
         case .window:
             let windowController = windowController ?? makeWindowController()
             pin(container, in: windowController.window!.contentView!)
@@ -317,12 +302,22 @@ final class TerminalPanel: NSObject {
         }
     }
 
+    /// The view has its size before it joins the split view: at zero size, the constraints
+    /// inside it cannot hold, and AppKit drops some of them.
+    private func besideCanvas(_ view: NSView, toTheRight: Bool, size: CGFloat) {
+        view.translatesAutoresizingMaskIntoConstraints = true
+        view.frame.size = toTheRight
+            ? NSSize(width: size, height: middle.bounds.height) : NSSize(width: middle.bounds.width, height: size)
+        middle.isVertical = toTheRight
+        middle.addArrangedSubview(view)
+        middle.layoutSubtreeIfNeeded()
+        let length = toTheRight ? middle.bounds.width : middle.bounds.height
+        middle.setPosition(length - middle.dividerThickness - size, ofDividerAt: 0)
+    }
+
     private func detach() {
         container.removeFromSuperview()
-        if let rightItem {
-            split.removeSplitViewItem(rightItem)
-            self.rightItem = nil
-        }
+        rightView.removeFromSuperview()
         windowController?.window?.orderOut(nil)
     }
 
@@ -366,10 +361,17 @@ extension TerminalPanel: NSWindowDelegate {
     }
 }
 
-/// Dragging the divider below the canvas leaves the panel at least its smallest height.
+/// Dragging the divider leaves the panel at least its smallest size, and resizing the
+/// window resizes only the canvas.
 extension TerminalPanel: NSSplitViewDelegate {
     func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat {
-        min(proposed, splitView.bounds.height - splitView.dividerThickness - Self.minimumSize.height)
+        let (length, smallest) = splitView.isVertical
+            ? (splitView.bounds.width, Self.minimumSize.width) : (splitView.bounds.height, Self.minimumSize.height)
+        return min(proposed, length - splitView.dividerThickness - smallest)
+    }
+
+    func splitView(_ splitView: NSSplitView, shouldAdjustSizeOfSubview view: NSView) -> Bool {
+        view === splitView.arrangedSubviews.first
     }
 }
 
@@ -437,12 +439,15 @@ final class TerminalPanelView: LocalProcessTerminalView {
     }
 }
 
-/// Above the terminal while Claude is not running in it.
+/// Above the terminal while Claude is not running in it. The message and Start Claude are
+/// one row, the way to install Claude or change its command a second: in one row the
+/// panel's first width left the message no room.
 private final class ClaudeBar: NSView {
     let start = NSButton(title: "Start Claude", target: nil, action: nil)
     private let message = NSTextField(labelWithString: "")
     private let setup = NSButton(title: "Install Claude Code\u{2026}", target: nil, action: nil)
     private let settings = NSButton(title: "Settings\u{2026}", target: nil, action: nil)
+    private lazy var help = NSStackView(views: [setup, settings])
 
     init() {
         super.init(frame: .zero)
@@ -452,11 +457,19 @@ private final class ClaudeBar: NSView {
         message.setAccessibilityIdentifier("claudeBarMessage")
         message.lineBreakMode = .byTruncatingTail
         message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        setup.setAccessibilityIdentifier("installClaude")
+        settings.setAccessibilityIdentifier("claudeSettings")
         setup.target = self
         setup.action = #selector(openSetup(_:))
         settings.target = self
         settings.action = #selector(openSettings(_:))
-        let stack = NSStackView(views: [message, NSView(), setup, settings, start])
+        let row = NSStackView()
+        row.setViews([message], in: .leading)
+        row.setViews([start], in: .trailing)
+        let stack = NSStackView(views: [row, help])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
         stack.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
@@ -465,6 +478,7 @@ private final class ClaudeBar: NSView {
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -stack.edgeInsets.left - stack.edgeInsets.right),
         ])
     }
 
@@ -476,8 +490,7 @@ private final class ClaudeBar: NSView {
     /// Settings gives.
     func show(hasStarted: Bool) {
         message.stringValue = hasStarted ? "Claude Code has quit." : "Claude Code did not start."
-        setup.isHidden = hasStarted
-        settings.isHidden = hasStarted
+        help.isHidden = hasStarted
     }
 
     @objc private func openSetup(_ sender: Any?) {

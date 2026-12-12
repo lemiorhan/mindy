@@ -2537,11 +2537,9 @@ aşağıda, "T25'in sonucu"nda.
   tutarına eşit olduğunu kontrol ediyor. Toplu mutation run'ında 7 mutant'ın
   7'si öldü. Test 10 dolarla henüz koşulmadı. Kullanıcı şimdilik
   koşmamayı seçti.
-  - Doğrulanmadı: `ClaudeCostLogTests`'in örneği Claude Code'un konuşma
-    kaydından kuruldu. Testin okuduğu `stream-json` çıktısında her çağrının
-    `usage.iterations`'ı ve sonuçtaki `modelUsage.<model>.costUSD` henüz
-    görülmedi. Görülmezse gerçek test kırmızı olur: model çağrısı yoksa ya
-    da log'da doları bilinmeyen bir satır varsa.
+  - 2026-12-12'de test 10 dolarla koştu ve tam bu log yüzünden kırmızı
+    oldu: `stream-json` çağrı başına doğru token vermiyor. Log artık model
+    başına satır yazıyor. Ayrıntı aşağıda, "Yayın hazırlığı (2026-12-12)".
   - Log kodu ve testleri son review turunun dışında kaldı, review'den
     geçmedi.
 - **Üçüncü ve son tur** (2026-12-11, ikinci turun kapanışı ve yeni kod): 3
@@ -2556,6 +2554,7 @@ aşağıda, "T25'in sonucu"nda.
   - Yukarıdaki "Hâlâ doğrulanmadı" listesinin altısı da kullanıcının
     kararıyla doğrulanmadı: toolbar ikonu, node sürüklerken bekleme, adsız
     haritanın session'ı, vurgu, Settings alanı ve ⌘Q'da sorulması.
+    2026-12-12'de altısı da elle denendi: aşağıda, "Yayın hazırlığı".
   - NOTE'lardan üç döküman düzeltmesi yapıldı: ölçülmeyen SIGHUP cümlesi
     (`docs/kararlar.md`), Interrupt hook'u (GLOSSARY) ve kontrolün adı
     (yukarıda).
@@ -2654,3 +2653,227 @@ kalanların burada kayda geçmesini seçti.
   bozulmaz. Kullanıcı 2026-12-07'de bunu veri kaybı saymadı. Dışa verilen
   dosya haritanın bir kopyası, ve eski dosyanın değişmesine kullanıcı zaten
   onay vermiş oluyor.
+
+## Yayın hazırlığı (2026-12-12)
+
+Kullanıcının kararları (2026-12-12):
+
+- Yayın, UI suite'inin full run'ı yeşil olduktan sonra ve kullanıcının
+  onayıyla yapılır. Ondan önce her şey yerelde hazırlanır.
+- Commit'lerdeki e-posta adresi değişmez.
+- Gerçek Claude testi ve canlı Claude isteyen elle kontroller yapılır.
+- Elle kontrolleri Claude computer use ile yapar.
+- Kontrollerin bulduğu iki hata 0.1.0'dan önce düzeltilir.
+- Esc için UI testi yazılır.
+- Gerçek Claude testi log düzeltmesinden sonra yeniden koşulmaz.
+
+### Gerçek Claude testi
+
+- Kullanıcının hesabıyla, 10 dolar sınırla koştu. Tek bir sorunla düştü:
+  maliyet log'u.
+- Claude'un davranışı geçti:
+  - Araçlar sırayla: `ToolSearch`, `read_guide`, `read_map`, `change_map`,
+    `read_map`, `change_map`.
+  - SessionStart hook'u ve isteğin hook'ları geldi.
+  - Haritada tek merkez node ve yapı link'leri var.
+  - İsteğin değişiklikleri tek undo adımı.
+- Harcama 1,813396 dolar: Opus 0,717068, advisor (Fable) 1,096328. Kaynak,
+  Claude Code'un sonuçtaki `total_cost_usd`'si.
+- Log'un düşme sebebi: `stream-json`'daki assistant olayları çağrının
+  başındaki usage'ı taşıyor. Output token'ları eksik. Çağrı başına doğru
+  token yok.
+- Sonuçtaki `modelUsage` model başına doğru. Oradan hesaplanan dolar Claude
+  Code'un `costUSD`'siyle kuruşu kuruşuna aynı.
+- Log artık `modelUsage`'tan model başına bir satır yazıyor.
+- `cacheCreationEphemeral5mInputTokens`, 5 dakikalık 8.219 yazma için 0
+  diyordu. Log 5 dakikalık yazmayı, bütün yazmalardan 1 saatlik yazmayı
+  çıkararak buluyor.
+- `ClaudeCostLogTests` bu koşunun gerçek `modelUsage`'ını kullanıyor.
+- Mutation: 3 mutant'ın 3'ü öldü. Mutant'lar 5 dakikalık alanı okuyor,
+  fiyatı olmayan modele 0 veriyor ve Claude Code'un tutarını düşürüyordu.
+- Doğrulanmadı: yeni log gerçek bir koşuda görülmedi.
+
+### Elle kontroller
+
+Mindy `start.sh`'ın build'iyle açıldı. Kütüphane, kısayollar, session'lar
+ve harita kuralları geçici dosyalardan verildi.
+
+1. Panel alttayken pencereyi küçültmek: hata. Panel pencereyle orantılı
+   küçüldü. 720 puntoluk pencerede 191 olan panel tam ekranda yaklaşık 630,
+   423 puntoluk pencerede yaklaşık 101 oldu. Düzeltildi, aşağıda.
+2. Settings'te yanlış komut: geçti, ama bir hata buldu.
+   - Alan `ClaudeCommand`'a yazıyor.
+   - Yeni haritanın terminali komutu bulamadı. Şerit kurulum, Settings ve
+     "Start Claude" düğmeleriyle çıktı.
+   - Komut düzeltilince "Start Claude" Claude'u başlattı.
+   - Hata: panel sağda, ilk genişliğindeyken mesaj 2 punto genişlikteydi ve
+     görünmüyordu. UI testleri mesajın değerini okuduğu için bunu
+     görmüyordu. Düzeltildi.
+3. Claude çalışırken değişmiş haritayı kapatmak: geçti. Önce "Claude is
+   still working" uyarısı geldi, "Close"dan sonra kaydetme sorusu. "Don't
+   Save" ile harita da Claude da kapandı.
+4. Shell'den `exit`, sonra terminali gizleyip açmak: geçti. Yeni shell
+   Claude'u aynı session'la (`--resume`) başlattı. Pencerenin geçici
+   klasörü tekti.
+5. Claude'a kurallarını sormak: geçti. Claude çekirdeğin kurallarını saydı.
+   `MapRules.md`'deki kuralların sonra geldiğini ve kazandığını söyledi.
+6. Vurgu: geçti. Claude'un eklediği dört node'da turuncu halka çıktı.
+
+Testi olmayan davranışlardan elle görülenler:
+
+- Adsız harita kaydedilince session'ı yazıldı. `Sessions.json`'da
+  dosyanın yolu, session id'si ve transcript'in yolu vardı.
+- Node sürüklenirken Claude'un değişikliği bekledi. `change_map`
+  16:12:28'de geldi, sonucu fare bırakılınca 16:12:37'de döndü.
+- Başlık editörü açık kalınca bekleme süresi doldu. Araç "The user is
+  editing the map" döndü, tasarlandığı gibi.
+- Toolbar ikonu: Claude boştayken içi boş, çalışırken dolu çizildi.
+- Çıkarken sorulması: "Quit Mindy" menüsüyle denendi, ⌘Q tuşuyla değil.
+  Computer use aracı ⌘Q'yu göndermiyor. Önce uyarı, sonra kaydetme sorusu
+  geldi.
+- Hâlâ doğrulanmadı: sunucu açılamazsa yeniden deneme (`Claude.port()`) ve
+  port beklenirken kapanan pencere (`TerminalPanel.hasEnded`).
+
+### Esc
+
+- Computer use aracı Esc'i göndermiyor. Arama kutusu temizlenmedi,
+  terminaldeki `cat -v` hiçbir şey yazmadı. Esc elle doğrulanamadı.
+- `TerminalTests`'in tuş testine eklendi: Esc'ten sonra terminal `^[`
+  gösteriyor. XCUITest gerçek bir tuş olayı gönderiyor.
+- Esc'i bütün app'te yutan bir event monitor'la test kırmızı oldu.
+- Esc `performKeyEquivalent(with:)`'e uğramıyor. Orada Esc'i yutan ilk
+  mutant yaşadı, Esc terminale yine ulaştı.
+
+### Bulunup düzeltilenler
+
+- Sağdaki panelde de hata vardı. Panel bir split view item'ı olarak
+  ekleniyordu. Pencere panelin en küçük genişliği kadar büyüyor, panel 420
+  yerine yaklaşık 245 punto açılıyordu. Pencere daralınca panel de
+  küçülüyordu: 659'dan 603'e.
+- Panel artık iki yerde de tuvalin split view'ında. Pencerenin boyu
+  değişince split view sadece tuvali boyutlandırıyor
+  (`splitView(_:shouldAdjustSizeOfSubview:)`).
+- Alttaki panelin `setHoldingPriority` satırı silindi. Hata o satır
+  dururken de vardı.
+- Şerit iki satır oldu (`docs/kararlar.md`, "Terminal paneli").
+- Yeni testler:
+  - `TerminalTests.testTheTerminalKeepsItsSizeWhenTheWindowIsMadeSmaller`:
+    pencere 80 punto küçülünce panel altta boyunu, sağda genişliğini
+    koruyor. Pencerenin gerçekten küçüldüğünü de kontrol ediyor.
+  - `ClaudeTests.testTheBarOfAClaudeThatDidNotStartShowsItsMessageAndButtonsWhole`:
+    panel 420 punto açılıyor. Mesaj ve üç düğme yazıları kadar geniş ve
+    panelin içinde. Genişlikleri test sistem fontuyla kendisi ölçüyor.
+- Mutation, her mutant ayrı geri alındı:
+
+  | Mutant | Kırmızı olan test |
+  |---|---|
+  | `shouldAdjustSizeOfSubview` hep true | boyut testi: altta 219'dan 195'e, sağda 419'dan 370'e |
+  | Şerit tek satır | şerit testi: iki düğme 2 punto |
+  | Sağda `setPosition` yok | şerit testi: terminal hiç görünmedi |
+  | Sağda ilk genişlik 300 | şerit testi: 299, 420 değil |
+  | Esc'i yutan event monitor | tuş testi: `^[^E` gelmedi |
+
+- Yaşayan iki mutant yanlış yere konmuştu, yerlerine tablodakiler koşuldu:
+  - `stack.orientation = .vertical` satırını silmek: şerit yine iki satır
+    kaldı.
+  - Esc'i `performKeyEquivalent(with:)`'te yutmak: yukarıda, "Esc".
+- `TerminalTests` ve `ClaudeTests` koşuldu, 17 testin 17'si geçti. Bütün UI
+  suite'i koşulmadı, kullanıcı en sona bıraktı.
+
+### Review
+
+- **İlk tur:** 3 BLOCKER, 9 NOTE. İki BLOCKER "testi yok" türündendi.
+- BLOCKER 1: panel açılırken AppKit constraint'lerin bir kısmını
+  düşürüyordu. `TerminalTests` ile `ClaudeTests`'in 17 testlik koşusunun
+  sonuç dosyasında 84 "Conflicting constraints detected" uyarısı vardı.
+  Panelin kutusu split view'a sıfır boyutla ekleniyordu. Artık boyutuyla
+  ekleniyor. Aynı iki sınıfın, yeni testle 18 testlik koşusunda uyarı sayısı
+  0.
+  - Boyut satırı silinince `TerminalTests` ve şerit testinden oluşan 7
+    testlik koşuda 39 uyarı geri geldi, testler yine geçti. Sayan komut:
+    `xcrun xcresulttool get test-results summary --path <xcresult>`,
+    `runtimeWarnings` alanı.
+  - Kapanış turu bunu yeniden BLOCKER saydı: satırı bir test korumuyor.
+    Kullanıcının kararı (2026-12-12): kod ve test değişmez. UI suite'inin
+    full run'ının sonuç dosyasında uyarı sayısına bir kez bakılır, 0
+    olmalı.
+  - Reviewer'ın sorduğu davranışa assertion eklendi: sağda terminal
+    pencerenin altına kadar iniyor, "Start Claude" sağ kenarda.
+- BLOCKER 2: panel açılınca pencerenin büyümediğini hiçbir test
+  kontrol etmiyordu. Boyut testi artık panel açılırken ve yer değiştirirken
+  pencerenin çerçevesini karşılaştırıyor.
+- BLOCKER 3: bölme çizgisinin paneli en küçük boyutunda bıraktığını
+  hiçbir test kontrol etmiyordu. Yeni test:
+  `TerminalTests.testTheDividerLeavesThePanelItsSmallestSize`.
+- Kullanıcının seçtiği NOTE'lar (2026-12-12):
+  - Panel 420 ve 220 yerine 419 ve 219 açılıyordu, aradaki bölme çizgisinin
+    kalınlığı. Düzeltildi. Testler artık yarım punto hassasiyetle bakıyor,
+    altta 220'yi de kontrol ediyor.
+  - Claude çıkınca şeritte "Install Claude Code…" ve "Settings…"
+    görünmüyor. Şerit testine eklendi.
+  - Gerçek Claude testinin comment'i ve `CLAUDE.md` "çağrı başına doğru
+    token vermiyor" diyor. Toplam tutarın değişkeni `result` oldu, `charged`
+    sadece bir modelin tutarı.
+- Kullanıcının seçmediği NOTE: Panel artık pencerenin Auto Layout düzenine
+  katılmıyor, o yüzden harita penceresinin en küçük genişliği yok.
+  Pencere tuval ile panelin toplamından daralırsa tuval sıfıra iner. Bu
+  app'te denenmedi.
+- Değişiklik gerektirmeyen NOTE'lar:
+  - `stack.orientation = .vertical` satırı tek başına bir şey değiştirmiyor
+    (yukarıda, yaşayan mutant). Satır niyeti yazdığı için kaldı.
+  - Sağdaki panelin tuvalin sağında kaldığını boyut testi artık kontrol
+    ediyor. Bu, BLOCKER 1'in assertion'larıyla birlikte eklendi.
+  - `CHANGELOG.md`'deki tarih yayın günü yazılır.
+- Mutation:
+
+  | Mutant | Kırmızı olan test |
+  |---|---|
+  | Sağda panel açılınca pencere büyüyor | boyut testi: 1264 yerine 1684 |
+  | En küçük boyutta genişlik ile yükseklik yer değiştirmiş | bölme çizgisi testi: sağda 120, altta 240 |
+  | "Start Claude" mesajın hemen yanında | şerit testi |
+  | Terminal alta bağlı değil | şerit ve boyut testi |
+  | Bölme çizgisinin kalınlığı çıkarılmamış | şerit testi 419, boyut testi 219 |
+  | Claude çıkınca yardım düğmeleri görünüyor | Claude'un çıktığı test |
+
+  - İki mutant yanlış yere konmuştu ve başka assertion'larda düştü: sağda
+    pencereyi büyüten mutant şerit testinde mesajı hiç göstermedi, ve
+    `setViews([start], in: .leading)` mesajı şeritten çıkardı. Yerlerine
+    tablodakiler koşuldu.
+- **Kapanış turu:** 1 BLOCKER, 2 NOTE. İlk turun üç BLOCKER'ı kapandı.
+  BLOCKER, yukarıda BLOCKER 1'in altında. İki NOTE'u da kullanıcı seçti:
+  bu bölümdeki uyarı sayılarının hangi testlerden geldiği yazıldı, panelin
+  en küçük boyu `docs/kararlar.md`'ye girdi.
+- `TerminalTests` ve `ClaudeTests`: 18 testin 18'i geçti, runtime uyarısı 0.
+  `MindyCore`: dört koşunun birinde 416 testin biri düştü. Hangisi olduğu
+  bilinmiyor, o koşunun çıktısı saklanmadı. Sonraki üç koşu yeşil.
+- Reviewer'ın build'i `MindyCore/Package.resolved`'ı HEAD'deki haline
+  döndürdü. Dosya oturum başında da kirliydi. `swift package resolve
+  --package-path MindyCore` aynı farkı yeniden üretti: 1 ekleme, 37 silme.
+  SwiftTerm'ün ve onun pin'lediği paketlerin satırları gidiyor. Kaybolan
+  içerik SwiftPM'in çıktısıydı. Dosya `swift test` ile Xcode'un build'i
+  arasında gidip geliyor.
+
+### Harcama
+
+- Gerçek Claude testi: 1,813396 dolar.
+- Elle kontrollerdeki Claude session'ları: 0,9916 dolar. Transcript'lerdeki
+  her assistant mesajının `usage`'ı, mesaj id'si başına bir kez, testteki
+  `prices` tablosuyla fiyatlandı. Kullanıcıya önce "birkaç sent" denmişti,
+  yanlıştı.
+
+### Güven sorusu
+
+- Adsız haritanın shell'i ev klasöründe açıldı. "Start Claude", Claude
+  Code'un o klasör için güven sorusunu getirdi.
+- Soruyu reddetmek için terminale bir tıklama ve Esc gönderildi. Esc
+  ulaşmadı, Claude o session için ev klasöründe açıldı.
+- İstek gönderilmedi. Claude `/exit` ile kapatıldı.
+- Güven kalıcı yazılmadı. Claude Code'un ayarında ev klasörü için
+  `hasTrustDialogAccepted` false.
+
+### Temizlik
+
+- Mindy'nin ayarları kontrollerden önceki kopyasından geri yüklendi.
+- Kontrol haritasının klasörü silindi.
+- Claude Code'un iki konuşma kaydı kullanıcının Claude Code klasöründe
+  duruyor. Harcamanın kanıtı oldukları için silinmedi.

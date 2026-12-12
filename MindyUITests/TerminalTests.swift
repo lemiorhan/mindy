@@ -109,8 +109,9 @@ final class TerminalTests: XCTestCase {
     /// Redo is given ⌃U, and there is a step to redo; Zoom In is given F5. With the terminal
     /// selected, ⌃U, F5 and the canvas's keys reach the shell, and the map keeps its two
     /// nodes, the selected one too, at their size. ⌥ types its character, not Esc and the
-    /// key. ⌃⌘S has ⌘, so the menu takes it and hides the sidebar. Hidden, the terminal
-    /// gives the keyboard back to the canvas.
+    /// key. Esc itself reaches the shell: Claude Code stops a request on it. ⌃⌘S has ⌘, so
+    /// the menu takes it and hides the sidebar. Hidden, the terminal gives the keyboard
+    /// back to the canvas.
     ///
     /// The canvas's keys are today's three, named here: `CanvasCommand` is in the app,
     /// where a UI test cannot read it.
@@ -140,6 +141,9 @@ final class TerminalTests: XCTestCase {
         waitUntil(terminal, is: "value CONTAINS '^U^E^I^M^?'")
         waitUntil(terminal, is: "value MATCHES %@", "(?s).*\\^\\?.+\\^E.*")
         XCTAssertFalse((terminal.value as? String ?? "").contains("^["), terminal.value as? String ?? "")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey("e", modifierFlags: .control)
+        waitUntil(terminal, is: "value CONTAINS '^[^E'")
         let width = node("Plan", in: canvas).frame.width
         app.typeKey(.F5, modifierFlags: [])
         waitUntil(terminal, is: "value CONTAINS '^[[15~'")
@@ -182,6 +186,64 @@ final class TerminalTests: XCTestCase {
         choose("View", "Terminal Position", "placeTerminal:#right", in: app)
         XCTAssertGreaterThanOrEqual(terminal.frame.minX, area.frame.maxX - 1)
         XCTAssertEqual(terminal.frame.minY, area.frame.minY, accuracy: 1)
+    }
+
+    /// Opening the panel, below the canvas or to its right, leaves the window its size: the
+    /// canvas gives up the room. Below the canvas the panel opens 220 points high. When the
+    /// window is made smaller, the canvas gives up the room and the panel keeps its size.
+    @MainActor
+    func testTheTerminalKeepsItsSizeWhenTheWindowIsMadeSmaller() throws {
+        let app = XCUIApplication()
+        _ = try launch(app, opening: try map(), placement: "MindyUITestsTerminalPlacementResize")
+        let area = app.scrollViews["canvasArea"]
+        let window = app.windows.firstMatch
+        choose("View", "Terminal Position", "placeTerminal:#bottom", in: app)
+        var frame = window.frame
+        let terminal = openTerminal(app)
+        XCTAssertEqual(window.frame, frame)
+        XCTAssertEqual(terminal.frame.height, 220, accuracy: 0.5)
+        var panel = terminal.frame.height
+        var before = window.frame.height
+        let bottomEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+        bottomEdge.click(forDuration: 0.3, thenDragTo: bottomEdge.withOffset(CGVector(dx: 0, dy: -80)))
+        XCTAssertLessThan(window.frame.height, before - 70, "the window did not get smaller")
+        XCTAssertEqual(terminal.frame.height, panel, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(terminal.frame.minY, area.frame.maxY - 1)
+
+        frame = window.frame
+        choose("View", "Terminal Position", "placeTerminal:#right", in: app)
+        XCTAssertEqual(window.frame, frame)
+        panel = terminal.frame.width
+        before = window.frame.width
+        let rightEdge = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        rightEdge.click(forDuration: 0.3, thenDragTo: rightEdge.withOffset(CGVector(dx: -80, dy: 0)))
+        XCTAssertLessThan(window.frame.width, before - 70, "the window did not get smaller")
+        XCTAssertEqual(terminal.frame.width, panel, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(terminal.frame.minX, area.frame.maxX - 1)
+        XCTAssertEqual(terminal.frame.maxY, area.frame.maxY, accuracy: 1)
+    }
+
+    /// Dragging the divider towards the panel stops at the panel's smallest size, 240 points
+    /// wide to the right of the canvas and 120 high below it.
+    @MainActor
+    func testTheDividerLeavesThePanelItsSmallestSize() throws {
+        let app = XCUIApplication()
+        _ = try launch(app, opening: try map(), placement: "MindyUITestsTerminalPlacementDivider")
+        let area = app.scrollViews["canvasArea"]
+        let window = app.windows.firstMatch
+        choose("View", "Terminal Position", "placeTerminal:#right", in: app)
+        let terminal = openTerminal(app)
+        let origin = window.coordinate(withNormalizedOffset: .zero)
+        let rightDivider = origin.withOffset(CGVector(dx: area.frame.maxX + 0.5 - window.frame.minX, dy: area.frame.midY - window.frame.minY))
+        rightDivider.click(forDuration: 0.3, thenDragTo: rightDivider.withOffset(CGVector(dx: terminal.frame.width, dy: 0)))
+        XCTAssertGreaterThanOrEqual(terminal.frame.width, 239)
+        XCTAssertLessThan(terminal.frame.width, 250, "the divider did not move")
+
+        choose("View", "Terminal Position", "placeTerminal:#bottom", in: app)
+        let bottomDivider = origin.withOffset(CGVector(dx: area.frame.midX - window.frame.minX, dy: area.frame.maxY + 0.5 - window.frame.minY))
+        bottomDivider.click(forDuration: 0.3, thenDragTo: bottomDivider.withOffset(CGVector(dx: 0, dy: terminal.frame.height)))
+        XCTAssertGreaterThanOrEqual(terminal.frame.height, 119)
+        XCTAssertLessThan(terminal.frame.height, 130, "the divider did not move")
     }
 
     /// In its own window the terminal still undoes the map with ⌘Z. Closing that window

@@ -34,6 +34,10 @@ please report them. What changed in each version is in [CHANGELOG.md](CHANGELOG.
   double-click an empty spot.
 - Layouts: Map (balanced or unbalanced), Logic Right, Logic Left and Org Chart. Layout is
   live. Drag a node between its siblings to reorder it, or anywhere else to pin it there.
+  While you drag, the map shows where everything will be when you drop it.
+- Drag on an empty spot to select every node the rectangle touches; hold Shift to add to
+  the selection. Dragging one of the selected nodes moves them all.
+- A relationship link can carry a short text, written in the inspector.
 - Fold a branch to hide it. Deleting a node deletes only the nodes that can be reached
   through it alone.
 - Undo goes back up to 100 steps.
@@ -47,7 +51,10 @@ please report them. What changed in each version is in [CHANGELOG.md](CHANGELOG.
 
 - Pick the color of a node's fill, text and border, of links, and of the canvas, from the
   color wheel or as a hex code.
-- Color flow: main branches take their colors from a palette and pass them down.
+- Color flow: main branches take their colors from a palette and pass them down. "Color
+  Main Nodes from Palette" in the inspector turns this on or off for a map.
+- In Dark Mode a light canvas turns dark: grays turn, vivid colors stay. The file and its
+  exports keep their own colors.
 - Themes and palettes live in a style library that every map can use. A map keeps its own
   copy of each theme it uses, and offers to update when the library's copy changes.
 
@@ -57,6 +64,8 @@ please report them. What changed in each version is in [CHANGELOG.md](CHANGELOG.
   found too.
 - The sidebar lists the central nodes and shows a minimap of the whole canvas.
 - A customizable toolbar, and zoom from the View menu, the toolbar or the trackpad.
+- Settings (⌘,) lists every menu command and the canvas keys for adding and deleting
+  nodes. Click one and press a new key to change its shortcut.
 
 ### XMind import
 
