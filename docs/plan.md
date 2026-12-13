@@ -2959,8 +2959,10 @@ Testi olmayan davranışlardan elle görülenler:
     Varsayılanı `ContinuousClock`. Testler `SteppingClock` veriyor: her uyku
     gerçekten o kadar sürüyor, ama saat tam istenen kadar ilerliyor. Son
     tarihi makinenin yükü değil bu saat belirliyor.
-  - `run` SIGPIPE'ı yok sayıyor, yazamazsa devam ediyor. Testlerin soket
-    istemcisi `SO_NOSIGPIPE` kullanıyor.
+  - `run` girdisini yazamazsa ölmüyor, devam ediyor. İlk halinde SIGPIPE'ı
+    bütün test süreci için kapatıyordu. Review'den sonra sadece kendi
+    pipe'ında kapatıyor (aşağıda). Testlerin soket istemcisi
+    `SO_NOSIGPIPE` kullanıyor.
 - Mutation:
 
   | Mutant | Kırmızı olan test |
@@ -2977,8 +2979,10 @@ Testi olmayan davranışlardan elle görülenler:
 - Sonuç: aynı ağır yük altında altı koşunun altısı yeşil, normal yükte
   416/416. `ClaudeTests` 12/12. SIGPIPE'ın sokette de olabildiği
   gösterilmedi, `SO_NOSIGPIPE` önlem olarak eklendi.
-- Review: BLOCKER yok, 8 NOTE. Kullanıcı üçünü seçti (2026-12-13):
-  - `run` SIGPIPE'ı bütün test süreci için değil, sadece kendi pipe'ında
+- Review: BLOCKER yok, 8 NOTE. Kullanıcı üç madde seçti, beş NOTE'u
+  kapsıyorlar (2026-12-13):
+  - İki NOTE: SIGPIPE süreç genelinde kapatılıyordu, ve bu düzeltmeyi bir
+    test korumuyordu. `run` SIGPIPE'ı artık sadece kendi pipe'ında
     kapatıyor (`F_SETNOSIGPIPE`). Süreç genelinde kapatmak, ileride app
     kodunda çıkacak bir SIGPIPE'ı testlerden saklardı. Yeni test
     `runSurvivesACommandThatEndsWithoutReadingItsInput`: okumadan biten bir
@@ -2989,9 +2993,9 @@ Testi olmayan davranışlardan elle görülenler:
     dosyasını vermiyordu. curl bağlanmayı denemeden düşüyordu. Artık dosya
     veriliyor. Hook komutundan `|| true` çıkarılınca test kırmızı.
     SIGPIPE'ı bu test tetiklemiş olabilir, gösterilmedi.
-  - İki comment: varsayılan beklemenin rakamı yerine `editWaitLimit`
-    yazıyor, soketteki koruma önlem olarak anlatılıyor.
-- Seçilmeyen ve 0.1.0'dan sonraya kalan NOTE'lar:
+  - İki NOTE, iki comment: varsayılan beklemenin rakamı yerine
+    `editWaitLimit` yazıyor, soketteki koruma önlem olarak anlatılıyor.
+- Seçilmeyen ve 0.1.0'dan sonraya kalan üç NOTE:
   - `SteppingClock`'un gerçekten uyuduğunu bir comment koruyor, test yok.
     Uyumazsa sıra testi sessizce bir şey test etmez olur.
   - Gerçek saatle sınırda ret testi yok. Gerçek saatle bekleyip uygulamayı
@@ -3000,6 +3004,16 @@ Testi olmayan davranışlardan elle görülenler:
     komutunda curl'ün `--max-time 2`'si, soket istemcisinin 300 ms bağlanma
     beklemesi ve 5 s okuma ve yazma süresi.
 - Son hali: normal yükte 417/417, ağır yük altında üç koşunun üçü yeşil.
+- Doğrulama review'ü `2c5136d` commit'lendikten sonra bitti: BLOCKER yok,
+  3 NOTE. Kullanıcı sadece bu bölümdeki iki yanlışın düzeltilmesini seçti.
+  0.1.0'dan sonraya kalan iki NOTE:
+  - İki testin dayanağını bir test sabitlemiyor, ikisi de bir kez elle
+    denendi. Hook testi, curl'ün gerçekten bağlanmayı denediğini görmüyor.
+    Başlık dosyası olmadan curl 26, dosyayla 7 ile çıktı, ama `|| true` bu
+    farkı gizliyor. SIGPIPE testi, yazmanın gerçekten başarısız olduğunu
+    görmüyor. Pipe bir gün 1 MiB tutarsa test bir şey test etmeden geçer.
+  - İki hook testi başlık dosyasını aynı satırlarla kuruyor. Küçük bir
+    yardımcıda toplanabilir.
 
 ### Temizlik
 
