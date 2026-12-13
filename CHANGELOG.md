@@ -6,7 +6,7 @@ All notable changes to Mindy are written down here. The format follows
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-12
+## [0.1.0] - 2026-12-13
 
 The first version.
 

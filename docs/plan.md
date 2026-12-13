@@ -3015,6 +3015,27 @@ Testi olmayan davranışlardan elle görülenler:
   - İki hook testi başlık dosyasını aynı satırlarla kuruyor. Küçük bir
     yardımcıda toplanabilir.
 
+### UI suite'inin full run'ı (2026-12-13)
+
+- `a792c38` üzerinde, Mac boştayken. 95 testin 95'i geçti
+  (`Test-Mindy-2026.12.13_15-07-38`).
+- Runtime uyarısı 1. Yerleşim kurallarının uyarısı değil, o tür 0. Tek
+  uyarı bir priority inversion: "[Internal] Thread running at
+  User-interactive quality-of-service class waiting on a lower QoS thread
+  running at Default quality-of-service class".
+  - `InspectorTests.testAFillTypedAsHexIsTheSelectedNodesOwnFillInTheSavedFile`'da,
+    hex alanında Return'e basıldıktan hemen sonra geliyor. Sınıf tek başına
+    iki kez koşuldu, ikisinde de aynı testte 1 uyarı.
+  - Sonuç dosyasında backtrace ve kaynak konumu yok.
+  - Mindy'nin Return'de yaptığı iki şey geçici olarak kapatıldı: önce
+    klavyenin tuvale geçmesi, sonra ikisi birden (renk uygulanmıyor,
+    `hexEntered` hiçbir şey yapmıyor). İkisinde de uyarı aynı yerde geldi.
+    Kaynak Mindy'nin bu yolu değil: AppKit'in metin alanı ya da XCTest'in
+    tuş gönderen kısmı. Hangisi olduğu gösterilmedi.
+  - Bu test ve `InspectorViewController.swift` bu oturumda değişmedi.
+    Uyarının önceki full run'larda da olup olmadığı bilinmiyor, o sonuç
+    dosyaları silinmişti.
+
 ### Temizlik
 
 - Mindy'nin ayarları kontrollerden önceki kopyasından geri yüklendi.
