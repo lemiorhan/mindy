@@ -5,3 +5,6 @@ DerivedData/
 .swiftpm/
 xcuserdata/
 __pycache__/
+
+# Copied from assets/icon.svg by the Pages workflow
+/site/logo.svg

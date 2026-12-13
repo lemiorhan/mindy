@@ -1,0 +1,47 @@
+name: Pages
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - site/**
+      - assets/icon.svg
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/configure-pages@v6
+
+      # The icon has one source, assets/icon.svg, which the README uses too.
+      - name: Add the icon to the site
+        run: cp assets/icon.svg site/logo.svg
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  # deploy-pages looks the artifact up in the run's artifact list, which can
+  # still be empty right after an upload in the same job.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

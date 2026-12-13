@@ -1,0 +1,660 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T16:00:00Z",
+  "title": "Design System: Mindy landing site",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Chart Paper",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#404245",
+          "#5f6166",
+          "#808287",
+          "#a3a5a9",
+          "#c8c9cc",
+          "#eeeef0"
+        ],
+        "canonical": "oklch(97.0% 0.009 265)"
+      },
+      "paper-2": {
+        "role": "neutral",
+        "displayName": "Pressed Paper",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232529",
+          "#3f4248",
+          "#5d616a",
+          "#7e828b",
+          "#a2a5ac",
+          "#c7c9ce",
+          "#edeef1"
+        ],
+        "canonical": "oklch(93.9% 0.016 266)"
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Deep Atlas Indigo",
+        "tonalRamp": [
+          "#070a17",
+          "#1d233c",
+          "#353f66",
+          "#4f5e94",
+          "#6f7fb8",
+          "#95a3d1",
+          "#bdc8e9",
+          "#e8eeff"
+        ],
+        "canonical": "oklch(27.4% 0.099 271)"
+      },
+      "ink-2": {
+        "role": "secondary",
+        "displayName": "Faded Indigo",
+        "tonalRamp": [
+          "#090a14",
+          "#202338",
+          "#3a3f5f",
+          "#565e8a",
+          "#767fae",
+          "#9ba3c8",
+          "#c2c8e3",
+          "#eaeefe"
+        ],
+        "canonical": "oklch(45.4% 0.081 276)"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "tonalRamp": [
+          "#070a17",
+          "#1d233c",
+          "#353f66",
+          "#4f5e94",
+          "#6f7fb8",
+          "#95a3d1",
+          "#bdc8e9",
+          "#e8eeff"
+        ],
+        "canonical": "rgb(23 32 87 / 0.6)"
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "#070a17",
+          "#1d233c",
+          "#353f66",
+          "#4f5e94",
+          "#6f7fb8",
+          "#95a3d1",
+          "#bdc8e9",
+          "#e8eeff"
+        ],
+        "canonical": "rgb(23 32 87 / 0.16)"
+      },
+      "grid": {
+        "role": "neutral",
+        "displayName": "Grid",
+        "tonalRamp": [
+          "#070a17",
+          "#1d233c",
+          "#353f66",
+          "#4f5e94",
+          "#6f7fb8",
+          "#95a3d1",
+          "#bdc8e9",
+          "#e8eeff"
+        ],
+        "canonical": "rgb(23 32 87 / 0.085)"
+      },
+      "axis": {
+        "role": "neutral",
+        "displayName": "Axis",
+        "tonalRamp": [
+          "#070a17",
+          "#1d233c",
+          "#353f66",
+          "#4f5e94",
+          "#6f7fb8",
+          "#95a3d1",
+          "#bdc8e9",
+          "#e8eeff"
+        ],
+        "canonical": "rgb(23 32 87 / 0.2)"
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "Chart Blue",
+        "tonalRamp": [
+          "#030b1b",
+          "#102446",
+          "#214076",
+          "#345fa9",
+          "#5481cf",
+          "#81a6e3",
+          "#b0caf7",
+          "#e0f0ff"
+        ],
+        "canonical": "oklch(49.8% 0.144 261)"
+      },
+      "select": {
+        "role": "tertiary",
+        "displayName": "Selection Gold",
+        "tonalRamp": [
+          "#110a00",
+          "#302300",
+          "#544000",
+          "#7a5e00",
+          "#9c8000",
+          "#baa453",
+          "#d8c993",
+          "#f7efd0"
+        ],
+        "canonical": "rgb(217 184 41 / 0.4)"
+      },
+      "field-paper": {
+        "role": "neutral",
+        "displayName": "Indigo Night",
+        "tonalRamp": [
+          "#080b13",
+          "#1f2436",
+          "#39405c",
+          "#555f86",
+          "#7580a9",
+          "#9ba4c5",
+          "#c1c8e0",
+          "#eaeefc"
+        ],
+        "canonical": "oklch(21.7% 0.071 273)"
+      },
+      "field-paper-2": {
+        "role": "neutral",
+        "displayName": "Pressed Night",
+        "tonalRamp": [
+          "#080a15",
+          "#1e2339",
+          "#383f62",
+          "#535e8e",
+          "#737fb2",
+          "#99a3cb",
+          "#c0c8e5",
+          "#e9eeff"
+        ],
+        "canonical": "oklch(26.9% 0.087 274)"
+      },
+      "field-ink": {
+        "role": "primary",
+        "displayName": "Pale Chart Ink",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242529",
+          "#404249",
+          "#5e616b",
+          "#7f828c",
+          "#a3a5ad",
+          "#c7c9cf",
+          "#edeef2"
+        ],
+        "canonical": "oklch(94.2% 0.018 276)"
+      },
+      "field-ink-2": {
+        "role": "secondary",
+        "displayName": "Faded Pale Ink",
+        "tonalRamp": [
+          "#090b12",
+          "#222432",
+          "#3d4056",
+          "#5a5f7d",
+          "#7a80a0",
+          "#9ea3bd",
+          "#c4c8db",
+          "#eceef9"
+        ],
+        "canonical": "oklch(76.5% 0.055 277)"
+      },
+      "field-rule": {
+        "role": "neutral",
+        "displayName": "Field Rule",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242529",
+          "#404249",
+          "#5e616b",
+          "#7f828c",
+          "#a3a5ad",
+          "#c7c9cf",
+          "#edeef2"
+        ],
+        "canonical": "rgb(232 235 248 / 0.55)"
+      },
+      "field-hair": {
+        "role": "neutral",
+        "displayName": "Field Hairline",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242529",
+          "#404249",
+          "#5e616b",
+          "#7f828c",
+          "#a3a5ad",
+          "#c7c9cf",
+          "#edeef2"
+        ],
+        "canonical": "rgb(232 235 248 / 0.16)"
+      },
+      "field-grid": {
+        "role": "neutral",
+        "displayName": "Field Grid",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242529",
+          "#404249",
+          "#5e616b",
+          "#7f828c",
+          "#a3a5ad",
+          "#c7c9cf",
+          "#edeef2"
+        ],
+        "canonical": "rgb(232 235 248 / 0.075)"
+      },
+      "field-axis": {
+        "role": "neutral",
+        "displayName": "Field Axis",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242529",
+          "#404249",
+          "#5e616b",
+          "#7f828c",
+          "#a3a5ad",
+          "#c7c9cf",
+          "#edeef2"
+        ],
+        "canonical": "rgb(232 235 248 / 0.2)"
+      },
+      "field-accent": {
+        "role": "secondary",
+        "displayName": "Field Chart Blue",
+        "tonalRamp": [
+          "#030c17",
+          "#10263d",
+          "#214467",
+          "#346495",
+          "#5586b9",
+          "#83a9d1",
+          "#b1ccea",
+          "#e1f0ff"
+        ],
+        "canonical": "oklch(76.0% 0.105 251)"
+      },
+      "field-select": {
+        "role": "tertiary",
+        "displayName": "Field Selection Gold",
+        "tonalRamp": [
+          "#110a00",
+          "#302300",
+          "#544000",
+          "#7a5e00",
+          "#9c8000",
+          "#baa453",
+          "#d8c993",
+          "#f7efd0"
+        ],
+        "canonical": "rgb(217 184 41 / 0.45)"
+      },
+      "branch-red": {
+        "role": "tertiary",
+        "displayName": "Branch Red",
+        "tonalRamp": [
+          "#1b0302",
+          "#460e0c",
+          "#751e1a",
+          "#a9302a",
+          "#d0554b",
+          "#e7867b",
+          "#fcb4ab",
+          "#ffe3dd"
+        ],
+        "canonical": "oklch(63.9% 0.176 27)"
+      },
+      "branch-orange": {
+        "role": "tertiary",
+        "displayName": "Branch Orange",
+        "tonalRamp": [
+          "#170700",
+          "#3c1b00",
+          "#673200",
+          "#944b00",
+          "#b96e0b",
+          "#d3975d",
+          "#ebc098",
+          "#ffe9d3"
+        ],
+        "canonical": "oklch(75.8% 0.151 64)"
+      },
+      "branch-yellow": {
+        "role": "tertiary",
+        "displayName": "Branch Yellow",
+        "tonalRamp": [
+          "#110a00",
+          "#302300",
+          "#544000",
+          "#7a5e00",
+          "#9c8000",
+          "#baa453",
+          "#d8c993",
+          "#f7efd0"
+        ],
+        "canonical": "oklch(78.9% 0.152 95)"
+      },
+      "branch-green": {
+        "role": "tertiary",
+        "displayName": "Branch Green",
+        "tonalRamp": [
+          "#000f05",
+          "#022e18",
+          "#054f2d",
+          "#0b7444",
+          "#3c9764",
+          "#75b68d",
+          "#a9d6b8",
+          "#ddf6e5"
+        ],
+        "canonical": "oklch(67.2% 0.130 156)"
+      },
+      "branch-blue": {
+        "role": "tertiary",
+        "displayName": "Branch Blue",
+        "tonalRamp": [
+          "#020b1b",
+          "#0b2546",
+          "#1a4275",
+          "#2961a9",
+          "#4b83ce",
+          "#7ca7e3",
+          "#acccf6",
+          "#def0ff"
+        ],
+        "canonical": "oklch(61.5% 0.144 256)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The closing statement; the cartouche headline uses the same weight at plate scale (4.25cqw)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Each section's heading, max 22ch."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sub-headings inside prose and the install steps."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose at a 64ch measure; tabular figures throughout."
+      },
+      "label": {
+        "displayName": "Spaced Capitals",
+        "purpose": "Nav, table and list captions, layout names, names on the plate. Never an eyebrow above a heading."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "The top-line icon wordmark only."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Commands, file names and code only."
+      }
+    },
+    "plateLabelScale": {
+      "unit": "SVG user units",
+      "note": "Rendered size = units x container width / 1540 (the plate viewBox width). Stacked applies at container plate 980px or narrower.",
+      "halo": "paint-order: stroke; stroke var(--paper); stroke-linejoin round; 3 units on names and the key's symbol text, 4 on relationship verbs; node-name halos turn transparent while a relationship link has keyboard focus",
+      "leafAnchor": "Beside the dot, anchored away from the parent (start or end), never centred",
+      "roles": [
+        {
+          "name": "name-centre",
+          "weight": 680,
+          "stretch": "125%",
+          "case": "uppercase",
+          "wide": 13,
+          "stacked": 13
+        },
+        {
+          "name": "name-main",
+          "weight": 600,
+          "stretch": "104%",
+          "wide": 15,
+          "stacked": 16
+        },
+        {
+          "name": "name-leaf",
+          "weight": 400,
+          "color": "ink-2",
+          "wide": 13,
+          "stacked": 15
+        },
+        {
+          "name": "name-free",
+          "weight": 500,
+          "wide": 13,
+          "stacked": 15
+        },
+        {
+          "name": "rel-text",
+          "weight": 600,
+          "stretch": "118%",
+          "letterSpacing": "0.16em",
+          "case": "uppercase",
+          "wide": 9.5,
+          "stacked": 12.5
+        },
+        {
+          "name": "coord",
+          "weight": 400,
+          "stretch": "112%",
+          "color": "ink-2",
+          "numeric": "tabular-nums",
+          "wide": 11,
+          "stacked": 13
+        }
+      ]
+    },
+    "borders": [
+      {
+        "name": "double",
+        "token": "--double",
+        "value": "4px",
+        "value1x": "3px (@media (max-resolution: 1dppx))",
+        "purpose": "Width of every double neat-line: cartouche, legend, stacked plate frame, screenshot prints. Used as var(--double) double.",
+        "reason": "WebKit draws a 4px double border as a solid line at 1x; 3, 5 and 6px stay double. At 2x 4px renders double."
+      }
+    ],
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease-ink",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing for the load ink pass and the pass fade."
+      },
+      {
+        "name": "ink-pass",
+        "value": "1100ms",
+        "purpose": "Each structural line drawn outward from its centre, staggered by --d in colour-flow order."
+      },
+      {
+        "name": "dash-pass",
+        "value": "900ms, from 1250ms",
+        "purpose": "Relationship links fade in after the structure, staggered 150ms."
+      },
+      {
+        "name": "pass-fade",
+        "value": "320ms",
+        "purpose": "Fading the other pass to 0.1 opacity when the pass control changes."
+      },
+      {
+        "name": "state",
+        "value": "160ms",
+        "purpose": "Border, background and colour changes on buttons."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "Under prefers-reduced-motion the plate is drawn complete and scrolling is not smooth."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "one-column-figures",
+        "value": "520px"
+      },
+      {
+        "name": "key-grid",
+        "value": "600px"
+      },
+      {
+        "name": "plate-pan",
+        "value": "700px"
+      },
+      {
+        "name": "nav-trim",
+        "value": "760px"
+      },
+      {
+        "name": "split-stack",
+        "value": "900px",
+        "note": "Above it the wide split sets prose in two columns under a full-width heading"
+      },
+      {
+        "name": "steps-stack",
+        "value": "960px"
+      },
+      {
+        "name": "plate-container-stack",
+        "value": "container plate 699px"
+      },
+      {
+        "name": "plate-container-unplace",
+        "value": "container plate 980px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Command with Copy Button",
+      "kind": "custom",
+      "refersTo": "copy-command",
+      "description": "The install line in a printed well, with a copy button that inverts on hover.",
+      "html": "<div class=\"ds-cmd\"><code>brew install --cask lemiorhan/mindy/mindy</code><button type=\"button\" class=\"ds-copy\"><svg viewBox=\"0 0 16 16\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" aria-hidden=\"true\"><rect x=\"5.5\" y=\"5.5\" width=\"8\" height=\"8\"/><path d=\"M10.5 5.5v-3h-8v8h3\"/></svg><span>Copy</span></button></div>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-cmd{display:flex;align-items:stretch;border:1px solid var(--rule,rgb(23 32 87/.6));background:var(--paper-2,#e6ebf6);color:var(--ink,#172057);max-width:34rem}.ds-cmd code{flex:1;min-width:0;padding:.7rem .85rem;overflow-x:auto;white-space:nowrap;font:.86rem/1.5 var(--mono,ui-monospace,monospace)}.ds-cmd code::before{content:\"$ \";color:var(--ink-2,#4a5283);user-select:none}.ds-copy{display:inline-flex;align-items:center;gap:.4rem;padding:0 .85rem;border:0;border-left:1px solid var(--rule,rgb(23 32 87/.6));border-radius:0;background:transparent;color:var(--ink,#172057);font:600 .8rem/1 var(--sans,sans-serif);font-stretch:112%;letter-spacing:.04em;cursor:pointer;transition:background-color 160ms,color 160ms}.ds-copy:hover{background:var(--ink,#172057);color:var(--paper,#f2f5fb)}.ds-copy:focus-visible{outline:2px solid var(--accent,#2f5fb3);outline-offset:3px}"
+    },
+    {
+      "name": "Pass Control",
+      "kind": "button",
+      "refersTo": "pass-button",
+      "description": "Toggle buttons that separate and rejoin the structure and relationship passes of the plate; the pressed button's note shows in the readout, and Structure mode takes relationship links out of the tab order.",
+      "html": "<div class=\"ds-passes\" role=\"group\" aria-label=\"Show the links of the chart\"><button type=\"button\" aria-pressed=\"false\"><svg viewBox=\"0 0 26 10\" width=\"26\" height=\"10\"><path d=\"M1 8C9 8 13 2 25 2\" fill=\"none\" stroke=\"#4585d9\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>Structure</button><button type=\"button\" aria-pressed=\"false\"><svg viewBox=\"0 0 26 10\" width=\"26\" height=\"10\"><path d=\"M1 5H25\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.3\" stroke-dasharray=\"4 3\"/></svg>Relationships</button><button type=\"button\" aria-pressed=\"true\">Both</button></div>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-passes{display:flex;flex-wrap:wrap;gap:.4rem;max-width:30rem}.ds-passes button{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;flex:1 1 auto;min-height:2.25rem;padding:.3rem .65rem;border:1px solid var(--hair,rgb(23 32 87/.16));border-radius:0;background:transparent;color:var(--ink-2,#4a5283);font:560 .86rem/1.2 var(--sans,sans-serif);font-stretch:108%;cursor:pointer;transition:border-color 160ms,background-color 160ms,color 160ms}.ds-passes button:hover{border-color:var(--rule,rgb(23 32 87/.6));color:var(--ink,#172057)}.ds-passes button[aria-pressed=\"true\"]{border-color:var(--ink,#172057);background:var(--paper-2,#e6ebf6);color:var(--ink,#172057)}.ds-passes button:focus-visible{outline:2px solid var(--accent,#2f5fb3);outline-offset:3px}"
+    },
+    {
+      "name": "Cartouche",
+      "kind": "card",
+      "refersTo": "cartouche",
+      "description": "The plate's title box with headline, lede and facts line: paper fill, double ink border (4px, 3px on 1x screens), square corners. On the stacked plate it loses its border and the whole plate frame takes the double line.",
+      "html": "<div class=\"ds-cartouche\"><h1>Mind maps are not trees.</h1><p>Mindy is a free mind-mapping app for the Mac.</p><p class=\"ds-facts\">Free and open source · MIT license · macOS 27 or later</p></div>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-cartouche{max-width:28rem;padding:1.4rem 1.5rem 1.6rem;background:var(--paper,#f2f5fb);border:var(--double,4px) double var(--ink,#172057);color:var(--ink,#172057);font-family:var(--sans,sans-serif)}.ds-cartouche h1{margin:0;font-size:2.6rem;line-height:1.02;font-weight:650;font-stretch:112%;letter-spacing:-.025em}.ds-cartouche p{margin:.9rem 0 0;font-size:1.06rem;line-height:1.5;color:var(--ink-2,#4a5283)}.ds-cartouche .ds-facts{margin-top:.6rem;font-size:.92rem}"
+    },
+    {
+      "name": "Top Line Navigation",
+      "kind": "nav",
+      "refersTo": "nav-link",
+      "description": "Sticky top line: icon wordmark and the section index in spaced expanded capitals.",
+      "html": "<header class=\"ds-topline\"><a class=\"ds-wordmark\" href=\"#\">Mindy</a><nav><a href=\"#\">Links</a><a href=\"#\">Layouts</a><a href=\"#\">XMind</a><a href=\"#\">Install</a></nav></header>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-topline{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:.85rem 1.5rem;background:var(--paper,#f2f5fb);border-bottom:1px solid var(--hair,rgb(23 32 87/.16));font-family:var(--sans,sans-serif)}.ds-wordmark{color:var(--ink,#172057);text-decoration:none;font-weight:700;font-stretch:125%;font-size:1.05rem;letter-spacing:.06em;text-transform:uppercase}.ds-topline nav{display:flex;gap:1.5rem}.ds-topline nav a{color:var(--ink-2,#4a5283);text-decoration:none;padding-block:.3rem;font-size:.74rem;font-weight:560;font-stretch:125%;letter-spacing:.16em;text-transform:uppercase}.ds-topline nav a:hover{color:var(--ink,#172057);text-decoration:underline;text-decoration-color:var(--accent,#2f5fb3);text-underline-offset:.22em}.ds-topline a:focus-visible{outline:2px solid var(--accent,#2f5fb3);outline-offset:3px}"
+    },
+    {
+      "name": "Print Frame",
+      "kind": "card",
+      "description": "A real app screenshot on an 8px paper mat inside a double rule (4px, 3px on 1x screens), with an honest caption.",
+      "html": "<figure class=\"ds-sheet\"><div class=\"ds-print\"><div class=\"ds-shot\"></div></div><figcaption>Mindy 0.1.0 with the sample map.</figcaption></figure>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-sheet{margin:0;max-width:30rem;font-family:var(--sans,sans-serif)}.ds-print{padding:8px;border:var(--double,4px) double var(--rule,rgb(23 32 87/.6));background:var(--paper,#f2f5fb)}.ds-shot{aspect-ratio:16/10;background:var(--paper-2,#e6ebf6)}.ds-sheet figcaption{margin-top:.8rem;color:var(--ink-2,#4a5283);font-size:.92rem;line-height:1.5}"
+    },
+    {
+      "name": "Ruled Key Table",
+      "kind": "custom",
+      "description": "Key and shortcut tables: hairline rows, no fills, caption in spaced capitals, keycaps with a 2px radius.",
+      "html": "<table class=\"ds-keys\"><caption>Key to the chart</caption><tr><th><kbd>Tab</kbd></th><td>Add a node that the selected node links to</td></tr><tr><th><kbd>Return</kbd></th><td>Add a sibling</td></tr></table>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-keys{width:100%;max-width:36rem;border-collapse:collapse;font:1rem/1.6 var(--sans,sans-serif);color:var(--ink,#172057)}.ds-keys caption{padding-bottom:.7rem;text-align:left;color:var(--ink-2,#4a5283);font-size:.74rem;font-weight:560;font-stretch:125%;letter-spacing:.16em;text-transform:uppercase}.ds-keys th,.ds-keys td{padding:.75rem 0;border-top:1px solid var(--hair,rgb(23 32 87/.16));border-bottom:1px solid var(--hair,rgb(23 32 87/.16));text-align:left}.ds-keys th{width:40%;padding-right:1.5rem;font-weight:500}.ds-keys td{color:var(--ink-2,#4a5283)}.ds-keys kbd{display:inline-block;min-width:1.9em;padding:.05em .45em;border:1px solid var(--rule,rgb(23 32 87/.6));border-bottom-width:2px;border-radius:2px;font:560 .8em/1.5 var(--sans,sans-serif);font-stretch:112%;text-align:center}"
+    },
+    {
+      "name": "Block Head",
+      "kind": "custom",
+      "description": "Section top rule carrying the atlas tick ruler over its first 120px.",
+      "html": "<div class=\"ds-block-head\"><h2>Two kinds of link.</h2></div>",
+      "css": ":root{--paper:#f2f5fb;--paper-2:#e6ebf6;--ink:#172057;--ink-2:#4a5283;--rule:rgb(23 32 87/.6);--hair:rgb(23 32 87/.16);--accent:#2f5fb3;--double:4px;--sans:\"Archivo\",ui-sans-serif,system-ui,sans-serif;--mono:ui-monospace,\"SF Mono\",Menlo,monospace}.ds-block-head{position:relative;padding-top:1.4rem;border-top:1px solid var(--rule,rgb(23 32 87/.6));color:var(--ink,#172057);font-family:var(--sans,sans-serif)}.ds-block-head::before{content:\"\";position:absolute;inset:0 0 auto;height:7px;background:repeating-linear-gradient(90deg,var(--rule,rgb(23 32 87/.6)) 0 1px,transparent 1px 20px);-webkit-mask:linear-gradient(90deg,#000 0 120px,transparent 120px);mask:linear-gradient(90deg,#000 0 120px,transparent 120px)}.ds-block-head h2{margin:0;font-size:2.4rem;line-height:1.05;font-weight:640;font-stretch:112%;letter-spacing:-.022em}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Sky Atlas",
+    "overview": "**Creative North Star: \"The Sky Atlas\"**\n\nThe site is a printed star-atlas plate of a Mindy map. Several trees sit on one chart, linked within and across, so a map reads as a graph before a word is read. Everything else on the page is the atlas's apparatus around that plate: a cartouche for the title, a legend box for the controls and the install line, a key to symbols, catalogue lists, and neat-line frames for the screenshots. The page has two editions that follow the Mac's appearance through `prefers-color-scheme`: the desk edition, cool blue-white chart paper with deep-indigo ink, and the field edition, the icon's deep indigo ground with pale ink.\n\nDensity is that of a printed reference sheet: hairline rules carry all structure, type does the hierarchy, and colour is rare. Chroma appears only in Mindy's branch colours, and only as solid structural lines and node dots in drawings of maps. Relationship links are dashed boundary lines carrying their verb text in spaced capitals. Surfaces are flat paper; there are no cards, shadows, glows or rounded boxes.\n\nThe page refuses the Mac-app landing default: a centred icon, a floating window screenshot with a shadow, a grid of feature cards.",
+    "keyCharacteristics": [
+      "One full-width plate fills the first viewport, with the cartouche set into its upper-left sky and the legend in its lower right.",
+      "Two editions from one set of custom properties; the branch colours stay the same in both.",
+      "Hairlines, double neat-lines and tick rulers instead of boxes and fills.",
+      "Archivo's width axis does the voice: expanded for headings and capitals, normal for reading.",
+      "One ink pass on load, then nothing moves unless the visitor acts."
+    ],
+    "rules": [
+      {
+        "name": "The Map Owns the Colour Rule",
+        "body": "Branch colours appear only where a map is drawn, as lines and dots. Text, controls, rules and backgrounds stay in ink and paper.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Editions Rule",
+        "body": "Every interface colour is a custom property with a desk value and a field value. A new colour that has no field value is not part of the system.",
+        "section": "colors"
+      },
+      {
+        "name": "The Width Axis Rule",
+        "body": "Hierarchy is weight plus width, not size alone: headings sit at width 112%, capitals at 125%, body at 100%.",
+        "section": "typography"
+      },
+      {
+        "name": "The Plate Units Rule",
+        "body": "Labels inside the plate are sized in SVG user units from the Plate Label Scale and carry the paper halo, except node names while a relationship link has keyboard focus; page type tokens never apply inside the plate.",
+        "section": "typography"
+      },
+      {
+        "name": "The Caption, Not Kicker Rule",
+        "body": "Spaced capitals label a plate, a table or a list (a caption in the atlas sense). They never sit above a section heading as an eyebrow.",
+        "section": "typography"
+      },
+      {
+        "name": "The Printed Depth Rule",
+        "body": "Things stand apart by a border (hairline, rule, or double neat-line) and a paper fill, never by a shadow or glow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** draw every interface colour from the custom properties, with both a desk and a field value.",
+      "**Do** keep branch colours inside map drawings, as solid structural strokes and node dots only.",
+      "**Do** frame raised things with a paper fill and a hairline, rule or double neat-line (`var(--double)`: 4px, 3px on 1x screens).",
+      "**Do** set headings at Archivo width 112% and spaced capitals at width 125%, 0.16em tracking.",
+      "**Do** show the real app in a print frame with an honest caption.",
+      "**Do** knock every plate label out of the grid with a paper halo (dropped from node names while a relationship link has keyboard focus), and anchor leaf names beside their dot, away from the parent.",
+      "**Do** keep motion to one ink pass on load (`cubic-bezier(0.16, 1, 0.3, 1)`), and draw the plate complete under reduced motion."
+    ],
+    "donts": [
+      "**Don't** use box-shadows, glows or rounded boxes; the only radius is the keycap's 2px.",
+      "**Don't** build feature cards or a card grid; sections are prose beside a figure on open paper.",
+      "**Don't** float a window screenshot with a shadow.",
+      "**Don't** put spaced capitals above a section heading as an eyebrow; they caption plates, tables and lists.",
+      "**Don't** fill text, buttons or backgrounds with a branch colour."
+    ]
+  }
+}
