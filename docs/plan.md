@@ -2941,6 +2941,66 @@ Testi olmayan davranışlardan elle görülenler:
   session ise `Untitled Maps`'te başlamıştı. Ev klasöründe başlayan
   session'da da aynı soru vardı.
 
+### Yük altında oynak model testleri
+
+- `MindyCore`'un 416 testi makine çok meşgulken ara sıra düşüyordu. Yükü
+  taklit etmek için çekirdek sayısının dört katı `yes > /dev/null`
+  çalıştırıldı.
+- `aChangeIsRefusedWhenTheUserIsStillEditingAtTheLimit` 150 ms'lik
+  beklemenin 5 saniyeden kısa sürmesini istiyordu. Yük altındaki dört
+  koşunun birinde süre 5 saniyeyi geçti. Kardeşi `aChangeWaitsWhileTheUserEdits`
+  da gerçek saatle ölçüyordu.
+- Yarısı kadar yükte üç koşunun birinde test süreci SIGPIPE ile öldü.
+  `ClaudeLaunchTests`'in `run` yardımcısı süreci başlattıktan sonra stdin'ine
+  yazıyor. Süreç yazmadan önce biterse SIGPIPE geliyor. Küçük bir programla
+  gösterildi: komut bittikten sonra yazan program 141 ile çıktı.
+- Düzeltme (kullanıcının kararı, 2026-12-13):
+  - Sunucu kullanıcıyı beklerken saati `MCPServer.clock`'tan okuyor.
+    Varsayılanı `ContinuousClock`. Testler `SteppingClock` veriyor: her uyku
+    gerçekten o kadar sürüyor, ama saat tam istenen kadar ilerliyor. Son
+    tarihi makinenin yükü değil bu saat belirliyor.
+  - `run` SIGPIPE'ı yok sayıyor, yazamazsa devam ediyor. Testlerin soket
+    istemcisi `SO_NOSIGPIPE` kullanıyor.
+- Mutation:
+
+  | Mutant | Kırmızı olan test |
+  |---|---|
+  | Sunucu verilen saati değil gerçek saati kullanıyor | iki bekleme testi, sıra testi |
+  | Son tarih `editWaitLimit` yerine sabit 10 s | sınırdaki ret testi |
+  | Sunucu hiç beklemiyor | iki bekleme testi |
+  | Bağlantı istekleri yan yana cevaplıyor | sıra testi |
+
+  - Saat ilk yazıldığında uykuda gerçek zaman geçmiyordu. O zaman sıra
+    testinin, yan yana cevaplamayı yakalayacak bir beklemesi kalmıyordu. Saat
+    gerçekten uyuyacak şekilde değişti. Yan yana cevaplama mutantı o halde
+    koşuldu.
+- Sonuç: aynı ağır yük altında altı koşunun altısı yeşil, normal yükte
+  416/416. `ClaudeTests` 12/12. SIGPIPE'ın sokette de olabildiği
+  gösterilmedi, `SO_NOSIGPIPE` önlem olarak eklendi.
+- Review: BLOCKER yok, 8 NOTE. Kullanıcı üçünü seçti (2026-12-13):
+  - `run` SIGPIPE'ı bütün test süreci için değil, sadece kendi pipe'ında
+    kapatıyor (`F_SETNOSIGPIPE`). Süreç genelinde kapatmak, ileride app
+    kodunda çıkacak bir SIGPIPE'ı testlerden saklardı. Yeni test
+    `runSurvivesACommandThatEndsWithoutReadingItsInput`: okumadan biten bir
+    komuta pipe'ın alabileceğinden çok girdi veriyor. `fcntl` satırı
+    olmadan üç koşunun üçünde test süreci sinyal 13 ile öldü. Yazma hatası
+    yutulmayınca test kırmızı.
+  - `theHookPrintsNothingAndSucceedsWhenNothingListens` hook başlıklarının
+    dosyasını vermiyordu. curl bağlanmayı denemeden düşüyordu. Artık dosya
+    veriliyor. Hook komutundan `|| true` çıkarılınca test kırmızı.
+    SIGPIPE'ı bu test tetiklemiş olabilir, gösterilmedi.
+  - İki comment: varsayılan beklemenin rakamı yerine `editWaitLimit`
+    yazıyor, soketteki koruma önlem olarak anlatılıyor.
+- Seçilmeyen ve 0.1.0'dan sonraya kalan NOTE'lar:
+  - `SteppingClock`'un gerçekten uyuduğunu bir comment koruyor, test yok.
+    Uyumazsa sıra testi sessizce bir şey test etmez olur.
+  - Gerçek saatle sınırda ret testi yok. Gerçek saatle bekleyip uygulamayı
+    `ClaudeTests.testClaudesChangeWaitsWhileTheUserTypesATitle` deniyor.
+  - Yük altında hiç düşmediği görülen başka zaman limitleri: hook
+    komutunda curl'ün `--max-time 2`'si, soket istemcisinin 300 ms bağlanma
+    beklemesi ve 5 s okuma ve yazma süresi.
+- Son hali: normal yükte 417/417, ağır yük altında üç koşunun üçü yeşil.
+
 ### Temizlik
 
 - Mindy'nin ayarları kontrollerden önceki kopyasından geri yüklendi.

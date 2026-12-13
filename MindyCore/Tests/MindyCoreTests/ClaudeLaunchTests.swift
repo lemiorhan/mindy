@@ -17,8 +17,11 @@ private func run(_ script: String, input: String = "", environment: [String: Str
     process.standardInput = stdin
     process.standardOutput = stdout
     process.standardError = stdout
+    // A command that ends before the input is written would end the whole test run with
+    // SIGPIPE. Without the signal on this pipe, the write fails and the test goes on.
+    _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     try process.run()
-    stdin.fileHandleForWriting.write(Data(input.utf8))
+    try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
     try stdin.fileHandleForWriting.close()
     let output = stdout.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
@@ -143,8 +146,17 @@ struct ClaudeLaunchTests {
     /// Claude Code adds what a UserPromptSubmit hook prints to the conversation, and exit
     /// status 2 refuses the user's request (code.claude.com/docs/en/hooks, "Exit code output").
     @Test func theHookPrintsNothingAndSucceedsWhenNothingListens() throws {
-        let result = try run(launch.hookCommand, input: promptInput)
+        let headers = FileManager.default.temporaryDirectory.appending(path: "hook headers \(UUID().uuidString)")
+        try launch.hookHeaders.write(to: headers)
+        defer { try? FileManager.default.removeItem(at: headers) }
+        let result = try run(launch.hookCommand, input: promptInput, environment: ["MINDY_HOOK_HEADERS": headers.path])
         #expect(result.status == 0)
         #expect(result.output.isEmpty)
+    }
+
+    /// More input than a pipe holds, to a command that ends without reading it: the
+    /// write fails every time, and the test run goes on.
+    @Test func runSurvivesACommandThatEndsWithoutReadingItsInput() throws {
+        #expect(try run("exit 0", input: String(repeating: "x", count: 1 << 20)).status == 0)
     }
 }

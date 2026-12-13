@@ -26,6 +26,9 @@ public final class MCPServer {
     /// How long a change waits for the user to stop editing before Claude is told to try
     /// again (docs/kararlar.md, "Claude ve harita").
     public var editWaitLimit: Duration
+    /// The wait for the user reads the time and sleeps on this clock. Tests give one that
+    /// a loaded machine cannot stretch.
+    var clock: any Clock<Duration> = ContinuousClock()
     private let version: String
     private let guide: MapGuide
     private var hosts: [String: WeakHost] = [:]
@@ -215,12 +218,8 @@ public final class MCPServer {
         case .failure(let error):
             return .failure(error)
         }
-        let deadline = ContinuousClock.now + editWaitLimit
-        while host.isUserEditing {
-            guard ContinuousClock.now < deadline else {
-                return .failure(ToolError(message: "The user is editing the map. Nothing was changed. Try again in a moment."))
-            }
-            try? await Task.sleep(for: .milliseconds(50))
+        guard await clock.waitForTheUser(host, upTo: editWaitLimit) else {
+            return .failure(ToolError(message: "The user is editing the map. Nothing was changed. Try again in a moment."))
         }
         let labels: [String: NodeID]
         do {
@@ -291,4 +290,17 @@ public final class MCPServer {
 
 private struct WeakHost {
     weak var host: MapHost?
+}
+
+private extension Clock where Duration == Swift.Duration {
+    /// False when the user is still editing at `limit`.
+    @MainActor
+    func waitForTheUser(_ host: MapHost, upTo limit: Duration) async -> Bool {
+        let deadline = now.advanced(by: limit)
+        while host.isUserEditing {
+            guard now < deadline else { return false }
+            try? await sleep(for: .milliseconds(50))
+        }
+        return true
+    }
 }

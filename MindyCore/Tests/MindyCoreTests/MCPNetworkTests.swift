@@ -19,6 +19,10 @@ final class SocketClient: @unchecked Sendable {
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         setsockopt(socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+        // A precaution, not seen to happen: writing to a connection the server has closed
+        // would end the whole test run with SIGPIPE; with this the write fails instead.
+        var noSignal: Int32 = 1
+        setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
         // A VPN's address can swallow the connection attempt. A connection on this Mac
         // takes far less than the limit.
         let flags = fcntl(socket, F_GETFL)
@@ -334,9 +338,10 @@ final class MCPNetworkTests {
         server.editWaitLimit = .seconds(5)
         host.isUserEditing = true
         let host = host
-        Task {
-            try? await Task.sleep(for: .milliseconds(300))
-            host.isUserEditing = false
+        server.clock = SteppingClock { now in
+            if now.offset >= .milliseconds(300) {
+                host.isUserEditing = false
+            }
         }
         var first = call("change_map", ["changes": [["change": "setTitle", "node": 2, "title": "Spend"]]], key: key)
         first.body = try JSON(data: first.body).replacing(id: "first").data()

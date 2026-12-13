@@ -73,6 +73,40 @@ func toolResult(_ response: HTTPResponse) throws -> (text: String, isError: Bool
     return (text, isError == true)
 }
 
+/// Each sleep moves this clock by exactly what it asked for, however long the machine
+/// took, so a loaded machine cannot stretch the server's wait for the user. The sleep still
+/// takes real time, so a request answered side by side would still overtake a waiting one.
+/// `onSleep` sees the time each sleep ends at.
+final class SteppingClock: Clock, @unchecked Sendable {
+    struct Instant: InstantProtocol {
+        var offset: Swift.Duration
+
+        func advanced(by duration: Swift.Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Swift.Duration { other.offset - offset }
+        static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+    }
+
+    private let lock = NSLock()
+    private var current = Instant(offset: .zero)
+    private let onSleep: (@MainActor @Sendable (Instant) -> Void)?
+
+    init(onSleep: (@MainActor @Sendable (Instant) -> Void)? = nil) {
+        self.onSleep = onSleep
+    }
+
+    var now: Instant { lock.withLock { current } }
+    var minimumResolution: Swift.Duration { .zero }
+
+    func sleep(until deadline: Instant, tolerance: Swift.Duration?) async throws {
+        try await Task.sleep(for: now.duration(to: deadline))
+        let reached = lock.withLock {
+            current = max(current, deadline)
+            return current
+        }
+        await onSleep?(reached)
+    }
+}
+
 @MainActor
 @Suite("MCP server")
 struct MCPServerTests {
@@ -256,27 +290,29 @@ struct MCPServerTests {
         server.editWaitLimit = .seconds(5)
         host.isUserEditing = true
         let host = host
-        Task {
-            try? await Task.sleep(for: .milliseconds(200))
-            host.isUserEditing = false
+        let clock = SteppingClock { now in
+            if now.offset >= .milliseconds(200) {
+                host.isUserEditing = false
+            }
         }
-        let start = ContinuousClock.now
+        server.clock = clock
         let result = try toolResult(await server.respond(to: call("change_map", ["changes": [["change": "setTitle", "node": 1, "title": "Spend"]]], key: key)))
         #expect(result.isError == false)
-        #expect(ContinuousClock.now - start >= .milliseconds(200))
+        #expect(clock.now.offset >= .milliseconds(200))
         #expect(host.stored.nodes[NodeID(value: 1)]?.title == "Spend")
     }
 
+    /// The server waits as long as it is told to, not as long as its default `editWaitLimit`.
     @Test func aChangeIsRefusedWhenTheUserIsStillEditingAtTheLimit() async throws {
         server.editWaitLimit = .milliseconds(150)
+        let clock = SteppingClock()
+        server.clock = clock
         host.isUserEditing = true
         let before = host.stored
-        let start = ContinuousClock.now
         let result = try toolResult(await server.respond(to: call("change_map", ["changes": [["change": "setTitle", "node": 1, "title": "Spend"]]], key: key)))
-        let waited = ContinuousClock.now - start
+        let waited = clock.now.offset
         #expect(waited >= .milliseconds(150))
-        // A run of the whole suite once stretched this 150 ms wait to 1.65 s.
-        #expect(waited < .seconds(5))
+        #expect(waited < .seconds(1))
         #expect(result == ("The user is editing the map. Nothing was changed. Try again in a moment.", true))
         #expect(host.applies == 0)
         #expect(host.stored == before)
